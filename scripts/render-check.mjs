@@ -74,7 +74,7 @@ const fetchStub = async url => {
           ref: 'kjb:work-item/322',
           item: {
             ...items[0],
-            description: '介绍清楚公司实力，服务范围，以及特点',
+            description: '介绍清楚**公司实力**、服务范围：\n\n- 共保比例\n- 查账口径',
             iteration: '202606B',
             dueDate: '2026-12-15',
             expectationStart: '2026-11-20',
@@ -155,7 +155,7 @@ const checks = {
   'due badge': html.includes('2026年12月15日截止'),
   'code column': html.includes('REQ-166') && !html.includes('>#322<'),
   'detail title': panel.includes('BOSS 端支持集团架构'),
-  'detail description': panel.includes('介绍清楚公司实力'),
+  'detail description': panel.includes('介绍清楚') && panel.includes('<strong>公司实力</strong>') && panel.includes('<li>共保比例</li>'),
   'detail rail': panel.includes('处理人') && panel.includes('开始日期') && panel.includes('创建于'),
   'detail children': panel.includes('子事项') && panel.includes('1/2 已完成') && panel.includes('按时发斯蒂芬'),
 }

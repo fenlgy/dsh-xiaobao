@@ -20,6 +20,8 @@ import {
   Trash2,
   XCircle,
 } from 'lucide-react'
+import { marked } from 'marked'
+import DOMPurify from 'dompurify'
 import { api, describeFailure, mentionFor, relativeTime } from './core.js'
 import { cn } from './utils.js'
 import { Button } from './components/ui/button.jsx'
@@ -60,6 +62,26 @@ import {
   AlertDialogTitle,
 } from './components/ui/alert-dialog.jsx'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from './components/ui/table.jsx'
+
+marked.use({ gfm: true, breaks: true })
+// DOMPurify degrades to a no-op outside a DOM (Node tests), so guard the hook.
+if (typeof DOMPurify.addHook === 'function') {
+  DOMPurify.addHook('afterSanitizeAttributes', node => {
+    if (node.tagName === 'A') {
+      node.setAttribute('target', '_blank')
+      node.setAttribute('rel', 'noopener noreferrer')
+    }
+  })
+}
+
+/** Rendered Markdown from KJB bodies, sanitized before it reaches the DOM. */
+function Markdown({ text }) {
+  const html = React.useMemo(
+    () => DOMPurify.sanitize(marked.parse(String(text ?? '')), { USE_PROFILES: { html: true } }),
+    [text],
+  )
+  return <div className="kjb-md" dangerouslySetInnerHTML={{ __html: html }} />
+}
 
 /** Radix Select cannot carry an empty string as an item value. */
 const ALL = '__all__'
@@ -739,7 +761,7 @@ function IssueDetail({ record, meta, t, onQuote, onPatch, onDelete, onError }) {
               </div>
             </div>
           ) : body ? (
-            <pre className="whitespace-pre-wrap break-words font-sans text-[13px] leading-7">{body}</pre>
+            <Markdown text={body} />
           ) : (
             <p className="text-xs text-[var(--color-muted-foreground)]">{t('noBody')}</p>
           )}
