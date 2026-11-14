@@ -1,0 +1,68 @@
+4: * `window.__DSH_BOOT__` entry graph (wire single source: {@link WebBootEntry}
+5: * in `./client/manifest.ts`) in module-graph order, serves one-or-more-plugin
+9: * and graph to the webserver's index injection table, and provides the
+26: * an entry restart reach the graph through {@link ClientModuleRegistry.rebuilt}.
+58: /** The declared fields a graph row carries, normalized (absent array declarations become empty). */
+172: /** Absolute route URL of this response. */
+176: /** Absolute route URL of the map response. */
+185: * {@link ComboArtifact.url} is the route key.
+200: /** Published package-local client chunk names accepted by the on-demand route. */
+233: /** Absolute route prefix serving every plugin resource. */
+234: const PLUGIN_ROUTE = '/plugins'
+273: const resources = ids.map(id => `${id}/client.js${sourceMap ? '.map' : ''}`).join(',')
+274: return `??${resources}&rev=${rev}`
+277: /** Absolute route URL for one combo resource. */
+279: return `${PLUGIN_ROUTE}/${comboSearch(ids, rev, sourceMap)}`
+283: * Browser reference to one combo resource: app-owned browser routes are
+284: * document-relative, so the route key's leading slash is stripped here, at the
+286: * .agents/notes/implemented/architecture/2026-09-14-web-document-relative-app-routes.md.
+292: /** Absolute route URL for one package-local chunk. */
+294: return `${PLUGIN_ROUTE}/${id}/${fileName}${sourceMap ? '.map' : ''}?rev=${rev}`
+300: * this is the bare map file name, not the document-relative route.
+303: return `${fileName}.map?rev=${rev}`
+315: /** Partition one phase in graph order without allowing a generated URL above the protocol limit. */
+401: const base = new URL(`/plugins/${resource.id}/client.js.map`, 'http://dsh.invalid')
+461: fileName = 'client.js',
+493: fileName: 'client.js',
+530: function graphRow(id: string, rev: string, fields: WebBootRowFields): WebBootEntry {
+545: * graph edge.
+548: * @throws {Error} when a row requests itself or when the module graph has a
+562: `client-modules: module graph cycle ${[...open.slice(cycleStart), entry.id].join(' -> ')} `
+596: * in live-registration mode. The graph global follows before the shell reads
+598: * @param graph - the composed entry graph.
+600: * blocking bootstrap scripts, graph global.
+602: export function bootInjections(graph: WebBootGraph): IndexInjection[] {
+614: if(registration===undefined)throw new Error("client-modules: HTML did not preload ${CLIENT_MODULES_ID}/client.js")
+617: throw new Error('client-modules: ${CLIENT_MODULES_ID}/client.js requested external "'+specifier+'" before the module system existed')
+620: throw new Error("client-modules: ${CLIENT_MODULES_ID}/client.js did not export the bootstrap module face")
+626: const bootstrap = graph.batches.filter(batch => batch.phase === 'bootstrap')
+627: const application = graph.batches.filter(batch => batch.phase === 'application')
+635: rows.push({ kind: 'global', name: '__DSH_BOOT__', value: graph })
+641: * + bundle and package-asset route + index injection rows. Construction runs
+650: * Host release identity published in every graph: this package's version, which releases share
+657: private readonly graphListeners = new Set<() => void>()
+661: /** One prior graph generation covers a request racing the HMR recomposition that replaced its URL. */
+668: * Bundle routes follow the optional Web carrier's injected lifecycle.
+705: () => webCtx.webServer.register({ kind: 'prefix', path: PLUGIN_ROUTE, resource: request => this.fetchBundle(request) }),
+706: 'client-modules: bundle route',
+716: * Current composed entry graph (stable object between changes).
+717: * @returns the graph served as `window.__DSH_BOOT__`.
+719: graph(): WebBootGraph {
+743: * @returns the exact response also exposed by the optional Web route.
+771: * Unchanged mtime, ctime and size preserve the graph without reading the bundle.
+783: record.entry = graphRow(id, rev, record.meta)
+811: * Fires after any flush that recomposed the graph (row added/removed, or a
+812: * rebuilt rev change). Pull model: listeners re-read {@link graph}.
+817: this.graphListeners.add(listener)
+818: return () => { this.graphListeners.delete(listener) }
+841: // The table is keyed by the absolute route the request arrives on, not by
+842: // the document-relative reference the graph and descriptors carry.
+880: for (const listener of this.graphListeners) {
+1101: const entry = graphRow(packageName, artifactRevision(baseline), source.meta)
+1103: // A restart that finds the same manifest and bundle metadata leaves the published graph as it is, unread.
+1129: // No package state changed; consume this failed batch and retain the published graph.
+1150: // An unorderable module graph is a property of the whole table, not of
+1153: // graph stays served.
+1223: * @param assetPath - percent-encoded path below the package's `assets/` route segment.
+1225: * @returns the route answer.
+1263: * answered by the package-asset route alone; any other path is an advertised

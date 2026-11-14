@@ -13,7 +13,8 @@
   新建、编辑、删除（删除需二次确认）。
 - **对话里引用**：在输入框输入 `@` 搜索需求或文档，选中后插入一个带图标的引用；发送后
   Agent 能看到稳定的 `kjb:work-item/166` / `kjb:doc/45` 引用并据此取数。
-- **管理页引用**：列表和详情上的「引用到对话」会把引用写进当前（或新的）会话草稿，可直接补充指令。
+- **管理页引用**：列表和详情上的「引用到对话」会把引用写进会话草稿（已有草稿则追加，
+  不覆盖；不会打断正在进行的会话），随后直接补指令即可。
 - **Agent 工具**：`kjb_search` / `kjb_get` / `kjb_create` / `kjb_update`，让 Agent 查需求、读 PRD、
   写需求、更新文档（文档更新带 `changeNote`，写入 KJB 历史）。
 - **密钥不出主机**：API Key 只在 Host 进程内按请求读取，浏览器拿不到，也绝不写进配置或仓库。
@@ -33,33 +34,23 @@ git clone <this-repo> kjb-in-dsh
 
 ## 配置
 
-### 1. 服务地址（插件配置，非密钥）
+打开侧边栏的 KJB 图标，点右上角齿轮即可填写；没有配置时页面会直接显示引导卡片。
 
-在 **插件 → KJB 需求与文档 → 配置** 里设置：
-
-| 字段 | 默认 | 说明 |
+| 设置 | 默认 | 说明 |
 | --- | --- | --- |
-| `baseUrl` | 空 | KJB 服务地址，例如 `https://kjb.example.com`（可带路径前缀） |
-| `apiKeyEnv` | `KJB_API_KEY` | 读取密钥所用的凭据引用名（不是密钥本身） |
-| `timeoutMs` | `15000` | 单次请求超时 |
+| 服务地址 `baseUrl` | 空 | KJB 部署地址，例如 `https://kjb.example.com`（可带路径前缀） |
+| 凭据名 `apiKeyEnv` | `KJB_API_KEY` | 读取 API Key 用的环境变量名，不是 Key 本身 |
+| 超时 `timeoutMs` | `15000` | 单次请求超时 |
+| API Key | 未配置 | 在设置里填写后写入 DSH 凭据库；留空表示不修改 |
 
-也可以直接编辑 profile 的 `cordis.patch.yml` 中 `kjb` 行：
+非密钥设置保存在 `$DSH_HOME/kjb/config.json`（0600）；也可以直接编辑 profile 里 `kjb` 行的
+`baseUrl` 作为部署默认值。**API Key 永远不写进插件配置**：对话框保存时走
+`ctx.credentials.set`，落到 DSH 凭据库（`$DSH_HOME/.credentials.yaml`，仅本人可读）。
 
-```yaml
-- id: kjb
-  name: 'kjb-in-dsh'
-  config:
-    baseUrl: 'https://kjb.example.com'
-    apiKeyEnv: KJB_API_KEY
-    timeoutMs: 15000
-```
-
-### 2. API Key（凭据，不是配置）
-
-任选一种，**不要**写进 `cordis.patch.yml`、不要提交到仓库：
+不想用对话框时，任选一种：
 
 ```bash
-# 推荐：写进 DSH home 的 .env（仅自己可读）
+# 写进 DSH home 的 .env（仅自己可读）
 printf 'KJB_API_KEY=%s\n' 'sk-...' >> "$DSH_HOME/.env"
 chmod 600 "$DSH_HOME/.env"
 ```
@@ -119,7 +110,7 @@ Agent 会 `kjb_get` 两条记录 → 按已有文档结构起草 → `kjb_create
 ## 开发
 
 ```bash
-node --test tests/*.test.mjs   # 59 个用例：传输层 / 容错解析 / 浏览器桥 / 工具 / 设置
+node --test tests/*.test.mjs   # 82 个用例：传输层 / 容错解析 / 浏览器桥 / 工具 / 设置 / 插件装配 / 浏览器端
 node scripts/mock-api/server.mjs  # 本地 mock API，含 400/401/403/404 路径
 ```
 
