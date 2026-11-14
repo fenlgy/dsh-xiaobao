@@ -24,12 +24,17 @@ globalThis.requestAnimationFrame = callback => setTimeout(callback, 0)
 globalThis.cancelAnimationFrame = id => clearTimeout(id)
 for (const name of [
   'DocumentFragment', 'Event', 'CustomEvent', 'MouseEvent', 'KeyboardEvent', 'PointerEvent',
-  'HTMLInputElement', 'HTMLButtonElement', 'HTMLDivElement', 'HTMLSpanElement', 'HTMLTextAreaElement',
+  'Node', 'Element', 'HTMLElement', 'HTMLInputElement', 'HTMLButtonElement', 'HTMLDivElement', 'HTMLSpanElement',
+  'HTMLTextAreaElement', 'HTMLAnchorElement', 'HTMLUListElement', 'HTMLTableElement', 'HTMLBodyElement',
   'DOMRect', 'Range', 'Selection', 'MutationObserver', 'CSS', 'NodeFilter', 'NodeIterator', 'TreeWalker', 'HTMLCollection', 'NamedNodeMap',
 ]) {
   if (window[name] !== undefined) globalThis[name] = window[name]
 }
 window.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} }
+if (typeof window.PointerEvent === 'undefined') {
+  window.PointerEvent = class PointerEvent extends window.MouseEvent {}
+}
+globalThis.PointerEvent = window.PointerEvent
 window.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} })
 window.__KJB_PLUGIN__ = { token: 'render-check', path: '/kjb', origin: 'http://127.0.0.1:63822' }
 
@@ -158,13 +163,25 @@ const checks = {
   'detail description': panel.includes('介绍清楚') && panel.includes('<strong>公司实力</strong>') && panel.includes('<li>共保比例</li>'),
   'detail rail': panel.includes('处理人') && panel.includes('开始日期') && panel.includes('创建于'),
   'detail children': panel.includes('子事项') && panel.includes('1/2 已完成') && panel.includes('按时发斯蒂芬'),
+  'row menu': html.includes('更多操作'),
+  'no description heading': !panel.includes('>描述<'),
 }
+// The row menu offers copy + quote + delete.
+const menuTrigger = document.querySelector('button[aria-label="更多操作"]')
+if (menuTrigger) {
+  menuTrigger.dispatchEvent(new window.PointerEvent('pointerdown', { bubbles: true, button: 0 }))
+  menuTrigger.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+  await new Promise(resolve => setTimeout(resolve, 150))
+}
+const menuHtml = document.body.innerHTML
+checks['row menu items'] = menuHtml.includes('复制编号') && menuHtml.includes('复制标题')
+
 // A record without a description shows the click-to-edit placeholder.
 const rows = document.querySelectorAll('.kjb-table-row')
 rows[1]?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
 await new Promise(resolve => setTimeout(resolve, 250))
 const emptyPanel = document.querySelector('[role="dialog"]')?.innerHTML ?? ''
-checks['empty description'] = emptyPanel.includes('暂无内容，点击编辑')
+checks['empty description'] = emptyPanel.includes('暂无内容，点击编辑') && emptyPanel.includes('kjb-empty-desc')
 
 let ok = true
 for (const [name, pass] of Object.entries(checks)) {

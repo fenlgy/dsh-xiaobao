@@ -10,6 +10,8 @@ import {
   Layers,
   Lightbulb,
   Loader2,
+  Copy,
+  MoreVertical,
   Pencil,
   Plus,
   AtSign,
@@ -62,6 +64,13 @@ import {
   AlertDialogTitle,
 } from './components/ui/alert-dialog.jsx'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from './components/ui/table.jsx'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from './components/ui/dropdown-menu.jsx'
 
 marked.use({ gfm: true, breaks: true })
 // DOMPurify degrades to a no-op outside a DOM (Node tests), so guard the hook.
@@ -182,6 +191,38 @@ function useDebounced(value, delay = 250) {
 }
 
 /** Filter chip: label + current value, styled like the Coding filter row. */
+/** Row action menu: copy identity, quote, delete. */
+function RowMenu({ row, t, onCopyCode, onCopyTitle, onQuote, onDelete }) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="ghost" size="icon-sm" aria-label={t('rowActions')} title={t('rowActions')}>
+          <MoreVertical className="size-3.5" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start">
+        <DropdownMenuItem onSelect={onCopyCode}>
+          <Copy />
+          {t('copyCode')}
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={onCopyTitle}>
+          <Copy />
+          {t('copyTitle')}
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={onQuote}>
+          <AtSign />
+          {t('quote')}
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem destructive onSelect={onDelete}>
+          <Trash2 />
+          {t('delete')}
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
 function FilterChip({ label, value, allValue, onChange, disabled = false, children }) {
   return (
     <Select value={value === '' ? ALL : value} onValueChange={next => onChange(next === ALL ? '' : next)} disabled={disabled}>
@@ -219,6 +260,7 @@ export function KjbApp({ env }) {
   const [detailLoading, setDetailLoading] = React.useState(false)
   const [dialog, setDialog] = React.useState(undefined)
   const [deleteOpen, setDeleteOpen] = React.useState(false)
+  const [deleteTarget, setDeleteTarget] = React.useState(undefined)
   const [toast, setToast] = React.useState(undefined)
 
   const keyword = useDebounced(query)
@@ -359,20 +401,37 @@ export function KjbApp({ env }) {
     setReload(value => value + 1)
   }, [detail])
 
+  const requestDelete = React.useCallback(record => {
+    setDeleteTarget(record)
+    setDeleteOpen(true)
+  }, [])
+
   const removeRecord = React.useCallback(async () => {
-    const record = detail
+    const record = deleteTarget
     if (record === undefined) return
     try {
-      await api(`/items/${record.kind}/${encodeURIComponent(record.item.id)}`, { method: 'DELETE' })
+      await api(`/items/${record.kind}/${encodeURIComponent(record.id)}`, { method: 'DELETE' })
       setDeleteOpen(false)
-      setDetailOpen(false)
-      setDetail(undefined)
+      setDeleteTarget(undefined)
+      if (detail !== undefined && String(detail.item.id) === String(record.id)) {
+        setDetailOpen(false)
+        setDetail(undefined)
+      }
       notify(t('deleted'))
       setReload(value => value + 1)
     } catch (error) {
       notify(describeFailure(error, t), 'error')
     }
-  }, [detail, notify, t])
+  }, [deleteTarget, detail, notify, t])
+
+  const copy = React.useCallback(async text => {
+    try {
+      await navigator.clipboard.writeText(String(text ?? ''))
+      notify(t('copied'))
+    } catch {
+      notify(t('copyFailed'), 'error')
+    }
+  }, [notify, t])
 
   const saveSettings = React.useCallback(async values => {
     await api('/settings', { method: 'PUT', body: values })
@@ -488,7 +547,8 @@ export function KjbApp({ env }) {
             <Table>
               <TableHeader className="sticky top-0 z-10 bg-card">
                 <TableRow className="hover:bg-transparent">
-                  <TableHead className="kjb-table-head h-9 w-[96px] pl-6">{tab === 'work-item' ? t('colCode') : t('colDocId')}</TableHead>
+                  <TableHead className="kjb-table-head h-9 w-[40px] pl-3" />
+                  <TableHead className="kjb-table-head h-9 w-[96px]">{tab === 'work-item' ? t('colCode') : t('colDocId')}</TableHead>
                   <TableHead className="kjb-table-head h-9">{t('colTitle')}</TableHead>
                   {tab === 'work-item' ? (
                     <>
@@ -520,7 +580,17 @@ export function KjbApp({ env }) {
                     data-selected={detail?.kind === row.kind && String(detail?.id) === String(row.id) ? 'true' : 'false'}
                     onClick={() => void openRecord(row)}
                   >
-                    <TableCell className="kjb-id pl-6" title={`#${row.id}`}>
+                    <TableCell className="w-[40px] pl-3 pr-0" onClick={event => event.stopPropagation()}>
+                      <RowMenu
+                        row={row}
+                        t={t}
+                        onCopyCode={() => void copy(row.code || `#${row.id}`)}
+                        onCopyTitle={() => void copy(row.title)}
+                        onQuote={() => quote(row)}
+                        onDelete={() => requestDelete({ kind: row.kind, id: row.id, title: row.title })}
+                      />
+                    </TableCell>
+                    <TableCell className="kjb-id" title={`#${row.id}`}>
                       {row.code || `#${row.id}`}
                     </TableCell>
                     <TableCell>
@@ -614,7 +684,7 @@ export function KjbApp({ env }) {
               t={t}
               onQuote={() => quote({ kind: detail.kind, id: detail.item.id, title: detail.item.title })}
               onPatch={patchRecord}
-              onDelete={() => setDeleteOpen(true)}
+              onDelete={() => requestDelete({ kind: detail.kind, id: detail.item.id, title: detail.item.title })}
               onError={message => notify(message, 'error')}
             />
           )}
@@ -643,7 +713,7 @@ export function KjbApp({ env }) {
       <AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>
         <AlertDialogContent>
           <AlertDialogTitle>{t('delete')}</AlertDialogTitle>
-          <AlertDialogDescription>{t('confirmDelete', { title: detail?.item?.title ?? '' })}</AlertDialogDescription>
+          <AlertDialogDescription>{t('confirmDelete', { title: deleteTarget?.title ?? detail?.item?.title ?? '' })}</AlertDialogDescription>
           <div className="mt-2 flex justify-end gap-2">
             <AlertDialogCancel>{t('cancel')}</AlertDialogCancel>
             <AlertDialogAction className="bg-destructive text-white hover:bg-destructive/90" onClick={() => void removeRecord()}>
@@ -747,7 +817,6 @@ function IssueDetail({ record, meta, t, onQuote, onPatch, onDelete, onError }) {
 
       <div className="flex min-h-0 flex-1">
         <div className="min-w-0 flex-1 overflow-auto px-6 py-5">
-          <h3 className="mb-2 text-[13px] font-semibold">{t('fieldDescriptionTitle')}</h3>
           {editing ? (
             <div className="flex flex-col gap-2">
               <Textarea value={draft} onChange={event => setDraft(event.target.value)} className="min-h-44 text-[13px] leading-7" autoFocus />
