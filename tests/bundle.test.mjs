@@ -80,7 +80,7 @@ describe('browser bundle', () => {
       throw new Error(`unexpected require(${name})`)
     })
     assert.equal(plugin.name, 'kjb-in-dsh')
-    assert.deepEqual(plugin.inject, ['slots', 'locale'])
+    assert.deepEqual(plugin.inject, ['slots', 'locale', 'uiWorkspace'])
     plugin.apply(createFakeCtx())
 
     const main = calls.slots.find(entry => entry.name === 'main')

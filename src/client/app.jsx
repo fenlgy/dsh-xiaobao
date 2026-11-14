@@ -367,7 +367,11 @@ export function KjbApp({ env }) {
   const quote = React.useCallback(row => {
     const text = mentionFor(row.kind, row.id, row.title)
     try {
-      ctx.uiWorkspace.startSession(undefined, { prompt: `${text} `, whenDraftExists: 'append' })
+      // Injected at the plugin level; `get` keeps the failure readable if a
+      // deployment ever mounts this page without the workspace service.
+      const workspace = ctx.uiWorkspace ?? ctx.get?.('uiWorkspace')
+      if (workspace === undefined) throw new Error(t('quoteUnavailable'))
+      workspace.startSession(undefined, { prompt: `${text} `, whenDraftExists: 'append' })
       notify(t('quoted'))
     } catch (error) {
       notify(error instanceof Error ? error.message : String(error), 'error')

@@ -202,7 +202,7 @@ window.__ModuleLoader__.load({
 
     return {
       name: 'kjb-in-dsh',
-      inject: ['slots', 'locale'],
+      inject: ['slots', 'locale', 'uiWorkspace'],
       apply(ctx) {
         ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'kjb: dictionaries')
         ctx.effect(() => installStyles(), 'kjb: styles')
