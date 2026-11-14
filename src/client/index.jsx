@@ -15,7 +15,7 @@ import { createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { KjbApp } from './app.jsx'
 import { en, zh } from './locales.js'
-import styles from './generated-styles.js'
+import styles from '../../.build/styles.js'
 import {
   PANEL_ID,
   NS,

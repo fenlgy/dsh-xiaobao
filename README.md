@@ -118,7 +118,7 @@ Agent 会 `kjb_get` 两条记录 → 按已有文档结构起草 → `kjb_create
 
 - **Host**：纯 ESM（`index.js` + `lib/`），零运行时依赖，不 import `@deepseek-ai/*`。
 - **浏览器**：React 18 + **shadcn/ui**（Radix primitives + Tailwind v4）手写组件，
-  `esbuild` 打包成单文件 `dist/client.js`；页面渲染在独立的 React island 里，
+  `esbuild` 打包成单文件 `client.js`；页面渲染在独立的 React island 里，
   颜色全部映射 DSH 的 `--dsw-alias-*` token，自动跟随深浅色。
 
 ## 开发
@@ -130,7 +130,7 @@ npm test             # 98 个用例：传输层 / 容错解析 / 桥 / 工具 / 
 npm run mock         # 本地 mock API，含 400/401/403/404 路径
 ```
 
-`dist/client.js` 是**提交进仓库**的构建产物：同事从 GitHub 安装时无需 node/npm。
+`client.js` 是**提交进仓库**的构建产物：同事从 GitHub 安装时无需 node/npm。
 改了 `src/client/**` 后重新 `npm run build`；Host 代码改动后重启插件行即可，
 浏览器产物会被 HMR 热替换。
 
@@ -145,7 +145,7 @@ src/client/components/ui/  shadcn 风格组件（button/input/select/dialog/shee
 src/client/core.js    无框架核心：桥传输、mention 语法、格式化
 src/client/styles.css Tailwind + DSH 主题 token 映射
 scripts/build-client.mjs 构建脚本（Tailwind + esbuild）
-dist/client.js        构建产物（提交）
+client.js             构建产物（提交）
 locale/*.json         插件展示文案（标题 / 描述 / 详情）
 docs/API.md           API 契约与仍然待确认的字段
 docs/DETAIL.md        插件详情页

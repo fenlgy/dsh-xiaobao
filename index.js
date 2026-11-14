@@ -252,6 +252,31 @@ export function apply(ctx, config = {}) {
         if (isShellOrigin(origin) && headers[TOKEN_HEADER] === undefined) {
           headers[TOKEN_HEADER] = token
         }
+        // Support probe: what the client-module graph currently advertises for
+        // this package. Cheap to answer and the fastest way to tell "the page is
+        // stale" from "the bundle was never composed".
+        if (sub === '/diag' && method === 'GET') {
+          const modules = safeGet(ctx, 'clientModules')
+          const graph = typeof modules?.graph === 'function' ? modules.graph() : undefined
+          const row = graph?.entries?.find?.(entry => entry.id === 'kjb-in-dsh')
+          const inBatch = (graph?.batches ?? []).some(batch => batch.entries?.includes('kjb-in-dsh'))
+          const payload = {
+            ok: true,
+            data: {
+              version: VERSION,
+              clientPath: typeof modules?.clientPath === 'function' ? modules.clientPath('kjb-in-dsh') ?? null : null,
+              graphRev: graph?.rev ?? null,
+              inGraph: row !== undefined || inBatch,
+              row: row ?? null,
+            },
+          }
+          send(res, {
+            status: 200,
+            headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...corsHeaders(origin) },
+            body: JSON.stringify(payload),
+          })
+          return
+        }
         const response = await bridge.handle({
           method,
           pathname: sub === '/' ? '' : sub.replace(/\/$/, ''),
@@ -271,6 +296,15 @@ export function apply(ctx, config = {}) {
   })
 
   log?.info?.(`kjb: host ready v${VERSION}`)
+}
+
+/** Read an optional service without letting a missing one throw. */
+function safeGet(ctx, name) {
+  try {
+    return ctx.get(name)
+  } catch {
+    return undefined
+  }
 }
 
 /** Lower-case headers with single string values. */

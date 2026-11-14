@@ -9,7 +9,7 @@ import * as HostReact from 'react'
 import path from 'node:path'
 import { before, describe, it } from 'node:test'
 
-const bundlePath = path.resolve('dist/client.js')
+const bundlePath = path.resolve('client.js')
 let captured
 const calls = { sources: [], rules: [], slots: [], dictionaries: {} }
 
@@ -58,7 +58,7 @@ function createFakeCtx() {
 }
 
 before(() => {
-  assert.ok(fs.existsSync(bundlePath), 'dist/client.js must be built and committed')
+  assert.ok(fs.existsSync(bundlePath), 'client.js must be built and committed')
   globalThis.window = { __ModuleLoader__: { load(definition) { captured = definition } } }
   globalThis.__KJB_PLUGIN__ = { token: 'page-token', path: '/kjb', origin: 'http://127.0.0.1:63822' }
   globalThis.__DSH_TRANSPORT__ = { streamBaseUrl: 'http://127.0.0.1:63822/' }
