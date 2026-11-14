@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import * as HostReact from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import path from 'node:path'
 import { before, describe, it } from 'node:test'
 
@@ -93,6 +94,29 @@ describe('browser bundle', () => {
     assert.equal(calls.sources.length, 1)
     assert.equal(calls.sources[0].name, 'kjb')
     assert.equal(calls.rules.length, 1)
+  })
+
+  it('renders the sidebar icon instead of crashing the slot', () => {
+    const panel = calls.slots.find(entry => entry.name === 'sidebar.panellist')
+    const html = renderToStaticMarkup(HostReact.createElement(panel.component, { size: 18, active: true }))
+    assert.match(html, /<svg[\s>]/)
+  })
+
+  it('renders a requirement and a document mention chip', () => {
+    const chip = calls.slots.find(entry => entry.name === 'conversation.user.text.node').component
+    const requirement = renderToStaticMarkup(HostReact.createElement(chip, {
+      node: { data: { label: 'BOSS 端支持集团架构' } },
+      raw: '@[BOSS 端支持集团架构](kjb:work-item/322)',
+      t: key => (key === 'tabDocuments' ? '文档' : key),
+    }))
+    assert.match(requirement, /BOSS 端支持集团架构/)
+    assert.match(requirement, /kjb-chip/)
+    const document = renderToStaticMarkup(HostReact.createElement(chip, {
+      node: { data: { label: '集团架构' } },
+      raw: '@[集团架构](kjb:doc/103)',
+      t: key => (key === 'tabDocuments' ? '文档' : key),
+    }))
+    assert.match(document, /文档/)
   })
 
   it('builds a mention through the @ source', () => {

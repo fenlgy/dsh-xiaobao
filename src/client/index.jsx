@@ -56,7 +56,7 @@ function PanelIcon({ size = 18, active = false }) {
         color: active ? 'var(--dsw-alias-label-primary)' : 'var(--dsw-alias-label-secondary)',
       },
     },
-    pluginGlyph(h, size),
+    pluginGlyph(createElement, size),
   )
 }
 
@@ -68,7 +68,7 @@ function KjbMentionChip({ node, raw, t }) {
   return h(
     'span',
     { className: 'kjb-chip', title: raw },
-    h('span', { className: 'kjb-chip-icon' }, pluginGlyph(h, 12)),
+    h('span', { className: 'kjb-chip-icon' }, pluginGlyph(createElement, 12)),
     h('span', { className: 'kjb-chip-label' }, label),
     isDoc ? h('span', { className: 'kjb-chip-kind' }, (t?.('tabDocuments')) ?? '文档') : null,
   )

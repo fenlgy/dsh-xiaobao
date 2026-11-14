@@ -126,7 +126,7 @@ Agent 会 `kjb_get` 两条记录 → 按已有文档结构起草 → `kjb_create
 ```bash
 npm install          # 只装打包期依赖（antd 不需要）
 npm run build        # Tailwind 编译 CSS → 内联 → esbuild 打包 dist/client.js
-npm test             # 98 个用例：传输层 / 容错解析 / 桥 / 工具 / 设置 / 装配 / 浏览器产物
+npm test             # 100 个用例：传输层 / 容错解析 / 桥 / 工具 / 设置 / 装配 / 浏览器产物
 npm run mock         # 本地 mock API，含 400/401/403/404 路径
 ```
 
