@@ -62,6 +62,10 @@ accepts several spellings, but these are the authoritative ones:
 
 - **List envelope**: `data = { list, total, pageNum, pageSize, totalPages }`.
   `itemType`, `status`, `priority`, `keyword`, `pageNum`, `pageSize` all filter.
+- **Sorting**: `sortBy=createTime&desc=1` is the combination that works. The
+  endpoint ignores `sortOrder=desc` and `order=desc`, and `sortBy=createTime`
+  alone sorts **ascending**; the plugin therefore sends `sortBy` + `desc=1` and
+  re-sorts the page as a stable tie-break.
 - **Work-item record**: `id` (numeric, the only key the detail endpoint
   accepts), `itemNo` (`REQ-166`, `EPIC-3`…), `itemType`, `status`,
   `statusCategory`, `priority`, `title`, `description` (nullable),

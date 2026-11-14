@@ -423,6 +423,7 @@ export function KjbApp({ env }) {
         <h1 className="text-base font-semibold leading-6">
           {tab === 'work-item' ? t('scopeAllOpen') : t('scopeAllDocuments')}
         </h1>
+        <span className="text-xs text-[var(--color-muted-foreground)]">{t('sortByCreated')}</span>
         <div className="ml-auto w-[240px]">
           <div className="relative">
             <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-[var(--color-muted-foreground)]" />
