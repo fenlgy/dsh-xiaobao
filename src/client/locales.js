@@ -28,7 +28,7 @@ export const zh = {
           colStatus: '状态',
           colPriority: '优先级',
           colOwner: '处理人',
-          colUpdated: '更新',
+          colUpdated: '更新时间',
           colCategory: '分类',
           colActions: '操作',
           colId: 'ID',

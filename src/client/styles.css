@@ -251,6 +251,7 @@ body[data-theme="dark"] .kjb-portal {
   padding: 0 6px;
   border-radius: 3px;
   font-size: 12px;
+  white-space: nowrap;
   background: var(--kjb-red);
   color: #ffffff;
 }
@@ -275,12 +276,14 @@ body[data-theme="dark"] .kjb-portal {
 
 .kjb-id {
   font-size: 13px;
+  white-space: nowrap;
   color: var(--color-muted-foreground);
   font-variant-numeric: tabular-nums;
 }
 
 .kjb-time {
   font-size: 12px;
+  white-space: nowrap;
   color: var(--color-muted-foreground);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;

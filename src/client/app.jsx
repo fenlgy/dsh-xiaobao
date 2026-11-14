@@ -13,7 +13,7 @@ import {
   Loader2,
   Pencil,
   Plus,
-  Quote,
+  AtSign,
   RefreshCw,
   Search,
   Settings2,
@@ -430,9 +430,6 @@ export function KjbApp({ env }) {
             ))}
           </FilterChip>
         )}
-        <span className="ml-auto text-xs text-[var(--color-muted-foreground)]">
-          {t('totalCount', { count: list.total })}
-        </span>
       </div>
 
       {/* Table surface. */}
@@ -461,10 +458,10 @@ export function KjbApp({ env }) {
                     <>
                       <TableHead className="kjb-table-head h-9 w-[84px]">{t('colPriority')}</TableHead>
                       <TableHead className="kjb-table-head h-9 w-[96px]">{t('colStatus')}</TableHead>
-                      <TableHead className="kjb-table-head h-9 w-[110px]">{t('colOwner')}</TableHead>
-                      <TableHead className="kjb-table-head hidden h-9 w-[110px] xl:table-cell">{t('colCreator')}</TableHead>
-                      <TableHead className="kjb-table-head hidden h-9 w-[110px] lg:table-cell">{t('colIteration')}</TableHead>
-                      <TableHead className="kjb-table-head hidden h-9 w-[150px] md:table-cell">{t('colDue')}</TableHead>
+                      <TableHead className="kjb-table-head h-9 w-[120px]">{t('colOwner')}</TableHead>
+                      <TableHead className="kjb-table-head hidden h-9 w-[120px] xl:table-cell">{t('colCreator')}</TableHead>
+                      <TableHead className="kjb-table-head hidden h-9 w-[130px] lg:table-cell">{t('colIteration')}</TableHead>
+                      <TableHead className="kjb-table-head hidden h-9 w-[176px] md:table-cell">{t('colDue')}</TableHead>
                       <TableHead className="kjb-table-head hidden h-9 w-[140px] 2xl:table-cell">{t('colCreated')}</TableHead>
                       <TableHead className="kjb-table-head h-9 w-[140px]">{t('colUpdated')}</TableHead>
                     </>
@@ -501,16 +498,16 @@ export function KjbApp({ env }) {
                         <TableCell><StatusTag label={row.statusLabel} value={row.status} category={row.statusCategory} /></TableCell>
                         <TableCell>
                           {row.owner
-                            ? <span className="flex items-center gap-1.5 text-[13px]"><Avatar name={row.owner} />{row.owner}</span>
+                            ? <span className="flex items-center gap-1.5 whitespace-nowrap text-[13px]"><Avatar name={row.owner} />{row.owner}</span>
                             : <span className="text-xs text-[var(--color-muted-foreground)]">—</span>}
                         </TableCell>
                         <TableCell className="hidden xl:table-cell">
                           {row.creator
-                            ? <span className="flex items-center gap-1.5 text-[13px]"><Avatar name={row.creator} />{row.creator}</span>
+                            ? <span className="flex items-center gap-1.5 whitespace-nowrap text-[13px]"><Avatar name={row.creator} />{row.creator}</span>
                             : <span className="text-xs text-[var(--color-muted-foreground)]">—</span>}
                         </TableCell>
                         <TableCell className="hidden lg:table-cell text-[13px] text-[var(--color-muted-foreground)]">
-                          {row.iteration || '—'}
+                          <span className="block truncate" title={row.iteration || undefined}>{row.iteration || '—'}</span>
                         </TableCell>
                         <TableCell className="hidden md:table-cell">
                           {row.dueDate ? <DueBadge value={row.dueDate} /> : null}
@@ -524,7 +521,7 @@ export function KjbApp({ env }) {
                         <TableCell><StatusTag label={row.statusLabel} value={row.status} category={row.statusCategory} /></TableCell>
                         <TableCell className="hidden md:table-cell">
                           {row.creator
-                            ? <span className="flex items-center gap-1.5 text-[13px]"><Avatar name={row.creator} />{row.creator}</span>
+                            ? <span className="flex items-center gap-1.5 whitespace-nowrap text-[13px]"><Avatar name={row.creator} />{row.creator}</span>
                             : <span className="text-xs text-[var(--color-muted-foreground)]">—</span>}
                         </TableCell>
                         <TableCell className="kjb-time">{formatDateTime(row.updatedAt) || relativeTime(row.updatedAt)}</TableCell>
@@ -541,7 +538,7 @@ export function KjbApp({ env }) {
                           quote(row)
                         }}
                       >
-                        <Quote className="size-3.5" />
+                        <AtSign className="size-3.5" />
                       </Button>
                     </TableCell>
                   </TableRow>
@@ -682,7 +679,7 @@ function RecordDetail({ record, t, onQuote, onEdit, onDelete }) {
         </div>
       </SheetBody>
       <SheetFooter>
-        <Button onClick={onQuote}><Quote />{t('quote')}</Button>
+        <Button onClick={onQuote}><AtSign />{t('quote')}</Button>
         <Button variant="outline" onClick={onEdit}><Pencil />{t('edit')}</Button>
         <div className="ml-auto">
           <Button variant="destructive" onClick={onDelete}><Trash2 />{t('delete')}</Button>
