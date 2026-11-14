@@ -1,0 +1,22 @@
+# Secrets — never commit an API key
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+.credentials.yaml
+
+# Dependencies / build output
+node_modules/
+dist/
+coverage/
+
+# Editor and OS noise
+.DS_Store
+.idea/
+.vscode/
+*.log
+
+# Local scratch
+tmp/
+_tmp/

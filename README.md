@@ -1,0 +1,157 @@
+# kjb-in-dsh · KJB 需求与文档插件
+
+把 KJB 的需求与 PRD 文档接进 [DeepSeek Harness](https://github.com/deepseek-ai)：一个管理页、一套
+`@` 引用，以及一组给 Agent 用的工具。目标是把「翻系统找需求 → 复制到对话框 → 手写 PRD」变成
+「在对话里引用 `@REQ-166`，让 Agent 读原文再写」。
+
+> 当前版本 **0.1.0**：框架与主链路已跑通（管理页 / `@` 引用 / 工具 / 密钥管理），
+> 服务端字段细节仍按容错方式解析，见 [docs/API.md](docs/API.md)。
+
+## 它能做什么
+
+- **管理页**：在侧边栏打开「KJB 需求与文档」，浏览 / 搜索 / 筛选需求与文档，查看详情与正文，
+  新建、编辑、删除（删除需二次确认）。
+- **对话里引用**：在输入框输入 `@` 搜索需求或文档，选中后插入一个带图标的引用；发送后
+  Agent 能看到稳定的 `kjb:work-item/166` / `kjb:doc/45` 引用并据此取数。
+- **管理页引用**：列表和详情上的「引用到对话」会把引用写进当前（或新的）会话草稿，可直接补充指令。
+- **Agent 工具**：`kjb_search` / `kjb_get` / `kjb_create` / `kjb_update`，让 Agent 查需求、读 PRD、
+  写需求、更新文档（文档更新带 `changeNote`，写入 KJB 历史）。
+- **密钥不出主机**：API Key 只在 Host 进程内按请求读取，浏览器拿不到，也绝不写进配置或仓库。
+
+## 安装
+
+要求：DeepSeek Harness 0.2.x（Web / Desktop），Node.js ≥ 20 只在开发时用得到。
+
+```bash
+git clone <this-repo> kjb-in-dsh
+```
+
+然后在 DSH 里 **插件 → 添加本地插件**，选择 `kjb-in-dsh` 目录。插件会出现在插件列表和左侧
+「文档 / 需求」入口；主面板在侧边栏的 KJB 图标打开。
+
+> 插件以 bundle 形式安装进当前 profile，所有会话共享；升级时替换目录内容即可。
+
+## 配置
+
+### 1. 服务地址（插件配置，非密钥）
+
+在 **插件 → KJB 需求与文档 → 配置** 里设置：
+
+| 字段 | 默认 | 说明 |
+| --- | --- | --- |
+| `baseUrl` | 空 | KJB 服务地址，例如 `https://kjb.example.com`（可带路径前缀） |
+| `apiKeyEnv` | `KJB_API_KEY` | 读取密钥所用的凭据引用名（不是密钥本身） |
+| `timeoutMs` | `15000` | 单次请求超时 |
+
+也可以直接编辑 profile 的 `cordis.patch.yml` 中 `kjb` 行：
+
+```yaml
+- id: kjb
+  name: 'kjb-in-dsh'
+  config:
+    baseUrl: 'https://kjb.example.com'
+    apiKeyEnv: KJB_API_KEY
+    timeoutMs: 15000
+```
+
+### 2. API Key（凭据，不是配置）
+
+任选一种，**不要**写进 `cordis.patch.yml`、不要提交到仓库：
+
+```bash
+# 推荐：写进 DSH home 的 .env（仅自己可读）
+printf 'KJB_API_KEY=%s\n' 'sk-...' >> "$DSH_HOME/.env"
+chmod 600 "$DSH_HOME/.env"
+```
+
+```bash
+# 或启动前导出
+KJB_API_KEY=sk-... dsh
+```
+
+插件每次请求都重新解析 `apiKeyEnv` 指向的凭据，所以轮换 / 吊销密钥后**无需重启**。
+
+## 使用
+
+### 管理页
+
+打开侧边栏的 KJB 图标：顶部切换「需求 / 文档」，左侧筛选状态、优先级、分类，右侧是详情。
+文档详情直接显示正文；需求详情显示描述与字段。详情底部有「引用到对话」与「编辑」。
+
+### 在对话里引用
+
+1. 在输入框输入 `@`，菜单里会多出「需求」和「文档」两组候选（与 `@文件`、`@会话` 共存）。
+2. 选中一项，输入框里出现一个引用芯片。
+3. 发送后，消息里保留 `@[客户手机号变更未同步](kjb:work-item/166)` 形式；Agent 通过
+   `kjb_get` 读取完整记录，不需要你粘贴原文。
+
+也可以直接手打 `kjb:work-item/166` 或 `REQ-166`，Agent 同样能识别。
+
+### Agent 工具
+
+| 工具 | 作用 |
+| --- | --- |
+| `kjb_search` | 按关键词同时搜索需求与文档，返回编号、标题、状态、片段 |
+| `kjb_get` | 按 `kjb:work-item/166` / `kjb:doc/45` / `REQ-166` 读一条记录（文档含正文） |
+| `kjb_create` | 新建需求或 PRD 文档 |
+| `kjb_update` | 部分更新需求 / 文档；文档可带 `changeNote` 写入历史 |
+
+典型用法：
+
+```text
+帮我把 @[客户手机号变更未同步](kjb:work-item/166) 补成一份 PRD，
+结构参考 @[CRM 需求文档](kjb:doc/107)，写完放进「跨境堡」分类。
+```
+
+Agent 会 `kjb_get` 两条记录 → 按已有文档结构起草 → `kjb_create` 新建文档（或 `kjb_update`
+补充到已有文档），并在回复里给出链接与变更说明。
+
+## 安全
+
+- **密钥**：只通过 `ctx.credentials` 解析（`$DSH_HOME/.env`、启动环境变量或凭据库），
+  不进配置、不进日志、不进模型上下文；错误信息统一做脱敏处理。
+- **浏览器**：页面不直连 KJB。Host 在 `/kjb` 下暴露一个同源 JSON 桥，且要求页面专用的随机
+  token（运行时注入 HTML，不落盘）。因此浏览器永远拿不到 `X-API-Key`。
+- **网络**：桥只跟随 DSH 的监听地址（默认 `127.0.0.1`）。若要共享给同事，请用内网地址 + TLS，
+  或把 DSH 放在反向代理后面。
+- **权限**：KJB 侧的只读 key 会在写操作时得到 403，插件会原样提示，不会静默降级。
+
+## 开发
+
+```bash
+node --test tests/*.test.mjs   # 59 个用例：传输层 / 容错解析 / 浏览器桥 / 工具 / 设置
+node scripts/mock-api/server.mjs  # 本地 mock API，含 400/401/403/404 路径
+```
+
+插件没有构建步骤：Host 端是 ESM（`index.js` + `lib/`），浏览器端是一个自包含的
+`client.js`（`window.__ModuleLoader__.load`）。改完 Host 代码后重启该插件行；改完
+`client.js` 后刷新页面。
+
+目录：
+
+```text
+index.js              Host 插件：配置、凭据、工具、HTTP 桥、系统提示
+client.js             浏览器插件：管理页、@ 引用源、引用芯片、文案
+lib/api.js            KJB API 传输层（超时、错误映射、脱敏）
+lib/normalize.js      容错解析：字段拼写、字典、引用语法
+lib/bridge.js         浏览器 ↔ Host 的同源 JSON 桥
+lib/tools.js          Agent 工具定义
+locale/*.json         插件展示文案（标题 / 描述 / 详情）
+docs/API.md           API 契约与仍然待确认的字段
+docs/DETAIL.md        插件详情页
+scripts/mock-api/     本地 mock 服务（仅开发）
+tests/                node:test 用例
+```
+
+## 路线图
+
+- [ ] 用真实 KJB 响应校准 `lib/normalize.js`（见 docs/API.md 的 5 个开放问题）
+- [ ] 需求看板视图（按状态分列）与批量操作
+- [ ] 文档正文 Markdown 渲染与目录
+- [ ] PRD 模板（按分类选择结构）与「从需求一键生成 PRD」向导
+- [ ] 右侧栏需求 / 文档详情 tab
+- [ ] 删除、归档的权限与审计提示
+
+## 许可
+
+MIT，见 [LICENSE](LICENSE)。

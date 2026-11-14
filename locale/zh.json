@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "KJB 需求与文档",
+    "description": "在对话中浏览、引用与撰写 KJB 需求和 PRD 文档：管理页、@ 引用和一组 Agent 工具。",
+    "detail": "docs/DETAIL.md"
+  }
+}

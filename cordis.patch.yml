@@ -1,0 +1,13 @@
+# Installed by the DSH Plugin Manager. The row below is the Host half of this
+# bundle; the browser half is declared by `dsh.client` in package.json.
+#
+# Never put an API key here. The key is read at request time from the
+# credential reference named by `apiKeyEnv` (default `KJB_API_KEY`), so this
+# file stays safe to commit, sync and share.
+- insert:
+    - id: kjb
+      name: 'kjb-in-dsh'
+      config:
+        baseUrl: ''
+        apiKeyEnv: KJB_API_KEY
+        timeoutMs: 15000
