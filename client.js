@@ -107,11 +107,15 @@ window.__ModuleLoader__.load({
     /** Human wording for a failed bridge call. */
     function describeFailure(error, t) {
       if (error instanceof BridgeError) {
-        if (error.status === 403) return t('errorStalePage')
+        if (error.code === 'bad_token' || (error.code === 'forbidden' && /bridge token/.test(error.message))) {
+          return t('errorStalePage')
+        }
+        if (error.code === 'cross_origin') return error.message
         if (error.code === 'config' || error.status === 409) return t('errorNotConfigured')
-        if (error.code === 'unauthorized') return t('errorUnauthorized')
-        if (error.code === 'forbidden') return t('errorForbidden')
-        if (error.code === 'not_found') return t('errorNotFound')
+        // Permission failures carry KJB's own explanation (`该 API Key 没有 prd:read 权限`),
+        // which is the single most useful line for the user.
+        if (error.code === 'unauthorized' || error.code === 'forbidden') return error.message
+        if (error.code === 'not_found') return error.message
         if (error.code === 'timeout') return t('errorTimeout')
         if (error.code === 'network') return t('errorNetwork')
         return error.message
@@ -337,6 +341,14 @@ window.__ModuleLoader__.load({
         background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary);font-size:12px;line-height:18px;}
       .kjb-chip svg{flex:0 0 auto;color:var(--dsw-alias-label-secondary);}
       .kjb-chip-label{max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+      .kjb-test{display:flex;flex-direction:column;gap:6px;padding:10px 12px;border-radius:var(--dsw-radius-sm);
+        border:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-1);}
+      .kjb-test-row{display:flex;align-items:center;gap:8px;font-size:12px;line-height:18px;}
+      .kjb-test-dot{width:14px;flex:0 0 auto;text-align:center;font-weight:600;}
+      .kjb-test-dot.ok{color:var(--dsw-alias-state-success-primary);}
+      .kjb-test-dot.fail{color:var(--dsw-alias-state-error-primary);}
+      .kjb-test-label{color:var(--dsw-alias-label-secondary);min-width:76px;}
+      .kjb-test-detail{color:var(--dsw-alias-label-tertiary);word-break:break-word;}
       .kjb-setup{display:flex;flex-direction:column;gap:10px;align-items:flex-start;padding:28px;max-width:560px;}
       .kjb-setup h3{margin:0;font-size:15px;font-weight:600;}
       .kjb-setup p{margin:0;font-size:13px;line-height:21px;color:var(--dsw-alias-label-secondary);}
@@ -412,18 +424,20 @@ window.__ModuleLoader__.load({
     }
 
     /** Create/edit form for one record. */
-    function RecordDialog({ mode, kind, record, meta, t, onClose, onSubmit }) {
+    function RecordDialog({ mode, kind, record, meta, categories, defaultItemType, t, onClose, onSubmit }) {
       const initial = record ?? {}
       const [title, setTitle] = useState(initial.title ?? '')
       const [description, setDescription] = useState(initial.description ?? '')
       const [content, setContent] = useState(initial.content ?? '')
-      const [itemType, setItemType] = useState(initial.itemType ?? (meta.itemTypes[0]?.value ?? 10))
+      const [itemType, setItemType] = useState(
+        initial.itemType ?? defaultItemType ?? (meta.itemTypes[0]?.value ?? 10),
+      )
       const [status, setStatus] = useState(initial.status ?? '')
       const [priority, setPriority] = useState(initial.priority ?? '')
       const [owner, setOwner] = useState(initial.owner ?? '')
       const [dueDate, setDueDate] = useState(initial.dueDate ?? '')
       const [labels, setLabels] = useState((initial.labels ?? []).join(','))
-      const [categoryId, setCategoryId] = useState(initial.categoryId ?? (meta.categories[0]?.value ?? ''))
+      const [categoryId, setCategoryId] = useState(initial.categoryId ?? (categories[0]?.value ?? ''))
       const [changeNote, setChangeNote] = useState('')
       const [busy, setBusy] = useState(false)
       const [error, setError] = useState(undefined)
@@ -469,10 +483,17 @@ window.__ModuleLoader__.load({
       return h(
         Dialog,
         {
-          title: `${mode === 'create' ? t('create') : t('edit')}${isDocument ? t('tabDocuments') : t('tabRequirements')}`,
+          title: `${mode === 'create' ? t('create') : t('edit')}${isDocument ? t('tabDocuments') : t('tabWorkItems')}`,
           wide: isDocument,
           onClose: busy ? () => {} : onClose,
           footer: [
+            h('button', {
+              key: 'test',
+              type: 'button',
+              className: 'kjb-btn',
+              onClick: runTest,
+              disabled: busy || testing,
+            }, testing ? t('testing') : t('testConnection')),
             h('div', { key: 'spacer', className: 'kjb-spacer' }),
             h('button', { key: 'cancel', type: 'button', className: 'kjb-btn', onClick: onClose, disabled: busy }, t('cancel')),
             h('button', { key: 'save', type: 'button', className: 'kjb-btn primary', onClick: submit, disabled: busy },
@@ -486,10 +507,16 @@ window.__ModuleLoader__.load({
           ? h(
             React.Fragment,
             null,
-            h(Field, { label: t('fieldCategory'), hint: meta.categories.length === 0 ? t('fieldCategoryEmpty') : undefined },
-              h('select', { value: categoryId, onChange: event => setCategoryId(event.target.value) },
-                meta.categories.length === 0 ? h('option', { value: '' }, t('none')) : null,
-                meta.categories.map(row => h('option', { key: String(row.value), value: row.value }, row.label)))),
+            h(Field, { label: t('fieldCategory'), hint: categories.length === 0 ? t('fieldCategoryEmpty') : undefined },
+              categories.length === 0
+                ? h('input', {
+                  value: categoryId,
+                  inputMode: 'numeric',
+                  placeholder: t('fieldCategoryManual'),
+                  onChange: event => setCategoryId(event.target.value),
+                })
+                : h('select', { value: categoryId, onChange: event => setCategoryId(event.target.value) },
+                  categories.map(row => h('option', { key: String(row.value), value: row.value }, row.label)))),
             h(Field, { label: t('fieldContent'), hint: t('fieldContentHint') },
               h('textarea', {
                 className: 'code',
@@ -540,7 +567,21 @@ window.__ModuleLoader__.load({
       const [apiKey, setApiKey] = useState('')
       const [clearKey, setClearKey] = useState(false)
       const [busy, setBusy] = useState(false)
+      const [testing, setTesting] = useState(false)
+      const [test, setTest] = useState(undefined)
       const [error, setError] = useState(undefined)
+
+      const runTest = async () => {
+        setTesting(true)
+        setTest(undefined)
+        try {
+          setTest(await api('/test'))
+        } catch (failure) {
+          setTest({ ok: false, error: describeFailure(failure, t) })
+        } finally {
+          setTesting(false)
+        }
+      }
 
       const submit = async () => {
         setBusy(true)
@@ -565,6 +606,13 @@ window.__ModuleLoader__.load({
           title: t('settingsTitle'),
           onClose: busy ? () => {} : onClose,
           footer: [
+            h('button', {
+              key: 'test',
+              type: 'button',
+              className: 'kjb-btn',
+              onClick: runTest,
+              disabled: busy || testing,
+            }, testing ? t('testing') : t('testConnection')),
             h('div', { key: 'spacer', className: 'kjb-spacer' }),
             h('button', { key: 'cancel', type: 'button', className: 'kjb-btn', onClick: onClose, disabled: busy }, t('cancel')),
             h('button', { key: 'save', type: 'button', className: 'kjb-btn primary', onClick: submit, disabled: busy },
@@ -612,6 +660,22 @@ window.__ModuleLoader__.load({
           )
           : null,
         h('div', { className: 'kjb-hint' }, t('settingsSecretHint')),
+        test === undefined ? null : h('div', { className: 'kjb-test' },
+          test.error === undefined ? null : h('div', { className: 'kjb-error' }, test.error),
+          ...[
+            ['meta', t('testMeta')],
+            ['workItems', t('testWorkItems')],
+            ['documents', t('testDocuments')],
+          ].map(([key, label]) => {
+            const entry = test[key]
+            if (entry === undefined) return null
+            return h('div', { key, className: 'kjb-test-row' },
+              h('span', { className: `kjb-test-dot ${entry.ok ? 'ok' : 'fail'}` }, entry.ok ? '✓' : '✗'),
+              h('span', { className: 'kjb-test-label' }, label),
+              h('span', { className: 'kjb-test-detail' },
+                entry.ok ? `${entry.latencyMs} ms` : `${entry.status ?? ''} ${entry.message ?? ''}`.trim()))
+          }),
+          h('div', { className: 'kjb-hint' }, t('testHint'))),
       )
     }
 
@@ -646,6 +710,7 @@ window.__ModuleLoader__.load({
           h(
             'div',
             { className: 'kjb-row-meta' },
+            row.itemTypeLabel ? h('span', { className: 'kjb-pill' }, row.itemTypeLabel) : null,
             row.statusLabel ? h('span', { className: `kjb-pill ${statusTone(row.statusLabel, row.status)}` }, row.statusLabel) : null,
             row.priorityLabel ? h('span', { className: 'kjb-pill' }, row.priorityLabel) : null,
             isDoc && row.categoryName ? h('span', null, row.categoryName) : null,
@@ -679,7 +744,9 @@ window.__ModuleLoader__.load({
       const [keyword, setKeyword] = useState('')
       const [status, setStatus] = useState('')
       const [priority, setPriority] = useState('')
+      const [itemType, setItemType] = useState('10')
       const [categoryId, setCategoryId] = useState('')
+      const [seenCategories, setSeenCategories] = useState([])
       const [page, setPage] = useState(1)
       const [list, setList] = useState({ items: [], total: 0, pageNum: 1, loading: false, error: undefined })
       const [meta, setMeta] = useState({ itemTypes: [], statuses: [], priorities: [], categories: [] })
@@ -708,7 +775,7 @@ window.__ModuleLoader__.load({
 
       useEffect(() => {
         setPage(1)
-      }, [tab, keyword, status, priority, categoryId])
+      }, [tab, keyword, status, priority, itemType, categoryId])
 
       const refreshStatus = useCallback(async () => {
         try {
@@ -727,7 +794,13 @@ window.__ModuleLoader__.load({
           if (cancelled || info === undefined || info.configured !== true) return
           try {
             const dict = await api('/meta')
-            if (!cancelled) setMeta(dict)
+            if (!cancelled) {
+              setMeta(dict)
+              const types = dict.itemTypes ?? []
+              if (types.length > 0 && !types.some(row => String(row.value) === '10')) {
+                setItemType(String(types[0].value))
+              }
+            }
           } catch {
             /* dictionaries are optional: the page still lists records */
           }
@@ -747,8 +820,9 @@ window.__ModuleLoader__.load({
           pageNum: page,
           pageSize: PAGE_SIZE,
           keyword: keyword === '' ? undefined : keyword,
-          status: tab === 'work-item' && status !== '' ? status : undefined,
-          priority: tab === 'work-item' && priority !== '' ? priority : undefined,
+          itemType: tab === 'work-item' && itemType !== '' ? itemType : undefined,
+          status: tab === 'work-item' && itemType !== '' && status !== '' ? status : undefined,
+          priority: tab === 'work-item' && itemType !== '' && priority !== '' ? priority : undefined,
           categoryId: tab === 'document' && categoryId !== '' ? categoryId : undefined,
         }
         api(`/items/${tab}`, { query: params })
@@ -763,7 +837,22 @@ window.__ModuleLoader__.load({
         return () => {
           cancelled = true
         }
-      }, [configured, tab, keyword, status, priority, categoryId, page, reload, t])
+      }, [configured, tab, keyword, status, priority, itemType, categoryId, page, reload, t])
+
+      // `meta` has no document categories in this deployment, so the filter is
+      // built from the categories the loaded document rows report.
+      useEffect(() => {
+        if (tab !== 'document') return
+        const known = new Map(seenCategories.map(row => [String(row.value), row]))
+        for (const row of list.items) {
+          if (row.categoryId === undefined || row.categoryId === null) continue
+          if (!known.has(String(row.categoryId))) {
+            known.set(String(row.categoryId), { value: row.categoryId, label: row.categoryName || String(row.categoryId) })
+          }
+        }
+        const next = [...known.values()]
+        if (next.length !== seenCategories.length) setSeenCategories(next)
+      }, [tab, list.items, seenCategories])
 
       const openRecord = useCallback(async row => {
         setSelected({ kind: row.kind, id: row.id })
@@ -832,17 +921,34 @@ window.__ModuleLoader__.load({
       const totalPages = Math.max(1, Math.ceil(list.total / PAGE_SIZE))
       const showSetup = configured === false && statusInfo !== undefined
 
+      const typeRow = meta.itemTypes.find(row => String(row.value) === itemType)
+      const statusOptions = typeRow?.statuses ?? []
+      const categories = meta.categories.length > 0 ? meta.categories : seenCategories
+
       const filters = tab === 'work-item'
         ? [
+          h('select', {
+            key: 'type',
+            className: 'kjb-select',
+            value: itemType,
+            'aria-label': t('filterType'),
+            onChange: event => {
+              setItemType(event.target.value)
+              setStatus('')
+            },
+          },
+          h('option', { value: '' }, t('filterTypeAll')),
+          ...meta.itemTypes.map(row => h('option', { key: String(row.value), value: row.value }, row.label))),
           h('select', {
             key: 'status',
             className: 'kjb-select',
             value: status,
+            disabled: statusOptions.length === 0,
             'aria-label': t('filterStatus'),
             onChange: event => setStatus(event.target.value),
           },
           h('option', { value: '' }, t('filterStatusAll')),
-          ...meta.statuses.map(row => h('option', { key: String(row.value), value: row.value }, row.label))),
+          ...statusOptions.map(row => h('option', { key: String(row.value), value: row.value }, row.label))),
           h('select', {
             key: 'priority',
             className: 'kjb-select',
@@ -858,11 +964,12 @@ window.__ModuleLoader__.load({
             key: 'category',
             className: 'kjb-select',
             value: categoryId,
+            disabled: categories.length === 0,
             'aria-label': t('filterCategory'),
             onChange: event => setCategoryId(event.target.value),
           },
           h('option', { value: '' }, t('filterCategoryAll')),
-          ...meta.categories.map(row => h('option', { key: String(row.value), value: row.value }, row.label))),
+          ...categories.map(row => h('option', { key: String(row.value), value: row.value }, row.label))),
         ]
 
       const body = showSetup
@@ -999,7 +1106,7 @@ window.__ModuleLoader__.load({
               'data-active': tab === 'work-item' ? 'true' : 'false',
               'aria-selected': tab === 'work-item',
               onClick: () => setTab('work-item'),
-            }, t('tabRequirements')),
+            }, t('tabWorkItems')),
             h('button', {
               type: 'button',
               role: 'tab',
@@ -1030,6 +1137,8 @@ window.__ModuleLoader__.load({
             kind: dialog.mode === 'edit' ? (detail.record?.kind ?? tab) : tab,
             record: dialog.mode === 'edit' ? detail.record?.item : undefined,
             meta,
+            categories,
+            defaultItemType: itemType === '' ? undefined : itemType,
             t,
             onClose: () => setDialog(undefined),
             onSubmit: submitRecord,
@@ -1105,8 +1214,16 @@ window.__ModuleLoader__.load({
           deleted: '已删除',
           loading: '加载中…',
           notConfigured: '未配置',
-          tabRequirements: '需求',
+          tabWorkItems: '工作项',
           tabDocuments: '文档',
+          filterType: '类型',
+          filterTypeAll: '全部类型',
+          testConnection: '测试连接',
+          testing: '测试中…',
+          testMeta: '字典接口',
+          testWorkItems: '工作项接口',
+          testDocuments: '文档接口',
+          testHint: '测试使用已保存的设置；改完地址请先保存再测试。',
           searchPlaceholder: '搜索标题、编号或正文',
           filterStatus: '状态',
           filterStatusAll: '全部状态',
@@ -1128,7 +1245,8 @@ window.__ModuleLoader__.load({
           fieldContent: '文档正文',
           fieldContentHint: 'Markdown。写 PRD 时可以先用工具读取相关需求与参考文档。',
           fieldCategory: '分类',
-          fieldCategoryEmpty: '还没有读到分类字典，请先在设置里确认服务地址与权限。',
+          fieldCategoryEmpty: '服务端没有返回分类字典，直接填写分类 id，或先用文档接口确认。',
+          fieldCategoryManual: '分类 id（数字）',
           fieldChangeNote: '变更说明',
           fieldChangeNoteHint: '会写入 KJB 的文档历史',
           fieldType: '需求类型',
@@ -1161,6 +1279,7 @@ window.__ModuleLoader__.load({
           setupBody: '填写 KJB 服务地址并保存 API Key 后，这里会列出需求与 PRD 文档。',
           setupKeyHint: 'API Key 存放在 DSH 凭据库（$DSH_HOME/.credentials.yaml，仅本人可读），不会写进插件配置或仓库。',
           errorStalePage: '页面与插件进程已不同步（插件可能重启过），请刷新页面后重试。',
+          errorOrigin: '页面来源与插件监听地址不一致，请用同一个地址打开 DSH。',
           errorNotConfigured: 'KJB 尚未配置：请打开右上角设置填写服务地址与 API Key。',
           errorUnauthorized: 'API Key 无效、已停用或已过期。',
           errorForbidden: '当前 API Key 没有这个操作的权限。',
@@ -1185,8 +1304,16 @@ window.__ModuleLoader__.load({
           deleted: 'Deleted',
           loading: 'Loading…',
           notConfigured: 'Not configured',
-          tabRequirements: 'Requirements',
+          tabWorkItems: 'Work items',
           tabDocuments: 'Documents',
+          filterType: 'Type',
+          filterTypeAll: 'All types',
+          testConnection: 'Test connection',
+          testing: 'Testing…',
+          testMeta: 'Dictionaries',
+          testWorkItems: 'Work items',
+          testDocuments: 'Documents',
+          testHint: 'The test uses the saved settings — save a changed address first.',
           searchPlaceholder: 'Search title, code or body',
           filterStatus: 'Status',
           filterStatusAll: 'All statuses',
@@ -1208,7 +1335,8 @@ window.__ModuleLoader__.load({
           fieldContent: 'Document body',
           fieldContentHint: 'Markdown. Read the related requirements and reference docs first.',
           fieldCategory: 'Category',
-          fieldCategoryEmpty: 'No category dictionary yet — check the server address and key.',
+          fieldCategoryEmpty: 'The server returned no category dictionary — type the category id.',
+          fieldCategoryManual: 'Category id',
           fieldChangeNote: 'Change note',
           fieldChangeNoteHint: 'Recorded in KJB document history',
           fieldType: 'Type',
@@ -1241,6 +1369,7 @@ window.__ModuleLoader__.load({
           setupBody: 'Save the KJB server address and an API key, then requirements and PRD documents appear here.',
           setupKeyHint: 'The key is stored in the DSH credential store (owner-readable file), not in plugin config or the repo.',
           errorStalePage: 'This page is out of sync with the plugin process (it may have restarted). Refresh the page and retry.',
+          errorOrigin: 'The page origin does not match the plugin listener — open DSH on the same address.',
           errorNotConfigured: 'KJB is not configured yet — open Settings and fill in the address and key.',
           errorUnauthorized: 'The API key is invalid, disabled or expired.',
           errorForbidden: 'This API key lacks the permission for that action.',
@@ -1285,7 +1414,7 @@ window.__ModuleLoader__.load({
                     label: row.code ? `${row.code} ${row.title}` : row.title,
                     description: [row.statusLabel, row.priorityLabel, row.owner].filter(Boolean).join(' · '),
                     icon: 'file',
-                    section: t('tabRequirements'),
+                    section: t('tabWorkItems'),
                     value: JSON.stringify({ kind: 'work-item', id: row.id, title: row.title }),
                   })),
                   ...(data.documents ?? []).map(row => ({

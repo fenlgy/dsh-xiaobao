@@ -44,10 +44,11 @@ status and a body whose `code` equals that status:
 `lib/api.js` maps these to stable codes (`bad_request`, `unauthorized`,
 `forbidden`, `not_found`, `server_error`) and never echoes the key in a message.
 
-## Field shapes — confirmed vs. assumed
+## Field shapes — confirmed against a live deployment
 
-Only the envelopes above are confirmed. The shapes *inside* `data` are handled
-tolerantly in `lib/normalize.js`, which accepts these spellings today:
+The shapes below were confirmed by calling a real deployment (the Vite dev
+server on `:5174` proxies `/api` to the backend). `lib/normalize.js` still
+accepts several spellings, but these are the authoritative ones:
 
 | Concept | Accepted keys |
 | --- | --- |
@@ -57,16 +58,43 @@ tolerantly in `lib/normalize.js`, which accepts these spellings today:
 | Document | `id`/`docId`, `title`/`name`, `categoryId`, `categoryName`, `status`, `tags`, `content`/`markdown`/`body`, `changeNote`, `updatedAt` |
 | Dictionaries | arrays of `{value,label}` / `{code,name}` / `{id,title}`, or a plain map `{ "11": "待规划" }` |
 
-**Open questions for the real server** (each changes only `lib/normalize.js`):
+### Confirmed details
 
-1. Exact list response wrapper (`{list,total,pageNum,pageSize}` vs `{records,...}`).
-2. Whether list rows already include status/priority *labels* or only numeric codes.
-3. Whether document detail returns Markdown (`content`) or HTML (`htmlContent`).
-4. Whether work items carry a human code (`REQ-166`) on every endpoint.
-5. Whether `POST` responses return the full record or only `{id, code}`.
+- **List envelope**: `data = { list, total, pageNum, pageSize, totalPages }`.
+  `itemType`, `status`, `priority`, `keyword`, `pageNum`, `pageSize` all filter.
+- **Work-item record**: `id` (numeric, the only key the detail endpoint
+  accepts), `itemNo` (`REQ-166`, `EPIC-3`…), `itemType`, `status`,
+  `statusCategory`, `priority`, `title`, `description` (nullable),
+  `assigneeName`, `reporterName`, `labels` (**comma-separated string**),
+  `iterationName`, `dueDate`, `parentNo`, `parentTitle`, `createTime`,
+  `updateTime`.
+- **Dictionaries**: `data.itemTypes = [{ code, label, statuses: [{ code, label,
+  category, categoryLabel }] }, …]` — **statuses are nested per work-item type**
+  and the ids overlap across types (11 = 需求待规划, 21 = 任务待办). Always resolve
+  a label through the record's own type. `data.priorities = [{code,label}]`.
+  There is **no document-category dictionary** in `meta`; the page derives
+  categories from the document rows it has seen.
+- **Detail by human code is not supported**: `GET /work-items/REQ-166` answers
+  HTTP 500. The plugin resolves a code by searching first and then fetching the
+  numeric id.
+- **Documents**: a key without `prd:read` gets `403 {"code":403,"message":"该 API
+  Key 没有 prd:read 权限"}`. Document detail bodies and the category list could
+  not be confirmed with the available key; the plugin keeps the tolerant
+  `content`/`markdown`/`body` reader and accepts a manual category id.
 
-Until these are confirmed, the plugin does not assume them: it shows the raw
-value when a label is missing, and it never invents an id.
+### Key permissions
+
+Create the key with the scopes the plugin is meant to use:
+
+| Scope | Enabled capability |
+| --- | --- |
+| work-item read | lists, search, `@` menu, `kjb_search` / `kjb_get` |
+| work-item write | `kjb_create` / `kjb_update` for requirements |
+| `prd:read` | the 文档 tab and `kjb_search` document results |
+| `prd:write` | creating and updating PRD documents |
+
+A key without `prd:read` still works for work items; the 文档 tab and the
+connection test report KJB's own 403 message.
 
 ## Local mock
 

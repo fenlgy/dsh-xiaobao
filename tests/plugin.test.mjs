@@ -13,7 +13,7 @@ process.env.KJB_MOCK_HOST = '127.0.0.1'
 process.env.DSH_HOME = '/tmp/kjb-plugin-test-home'
 
 const { server: mock } = await import('../scripts/mock-api/server.mjs')
-const { apply } = await import('../index.js')
+const { apply, sameOrigin } = await import('../index.js')
 
 const BASE = 'http://127.0.0.1:18997'
 const KEY = 'plugin-test-key'
@@ -204,6 +204,15 @@ describe('bridge route', () => {
     assert.equal(response.json.error.code, 'not_found')
   })
 
+  it('probes the deployment for the settings dialog', async () => {
+    const response = await callRoute({ path: '/kjb/test' })
+    assert.equal(response.status, 200)
+    assert.equal(response.json.data.ok, true)
+    assert.equal(response.json.data.workItems.ok, true)
+    assert.equal(response.json.data.documents.ok, true)
+    assert.ok(response.json.data.latencyMs >= 0)
+  })
+
   it('rejects a cross-origin request even with a valid token', async () => {
     const response = await callRoute({ headers: { origin: 'https://evil.example' } })
     assert.equal(response.status, 403)
@@ -233,6 +242,21 @@ describe('bridge route', () => {
     assert.equal(captured.status, 400)
     assert.match(captured.body, /bad_request/)
     assert.equal(request.method, 'POST')
+  })
+})
+
+describe('origin aliases', () => {
+  it('treats localhost and 127.0.0.1 on the same port as one origin', () => {
+    assert.equal(sameOrigin('http://localhost:63822', 'http://127.0.0.1:63822'), true)
+    assert.equal(sameOrigin('http://127.0.0.1:63822', 'http://127.0.0.1:63822'), true)
+    assert.equal(sameOrigin('http://[::1]:63822', 'http://127.0.0.1:63822'), true)
+  })
+
+  it('rejects another port, scheme or host', () => {
+    assert.equal(sameOrigin('http://localhost:5174', 'http://127.0.0.1:63822'), false)
+    assert.equal(sameOrigin('https://localhost:63822', 'http://127.0.0.1:63822'), false)
+    assert.equal(sameOrigin('https://evil.example', 'http://127.0.0.1:63822'), false)
+    assert.equal(sameOrigin('null', 'http://127.0.0.1:63822'), false)
   })
 })
 

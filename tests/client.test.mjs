@@ -166,7 +166,7 @@ describe('@ reference source', () => {
       { query: '集团', signal: new AbortController().signal },
     )
     assert.equal(rows.length, 2)
-    assert.equal(rows[0].section, '需求')
+    assert.equal(rows[0].section, '工作项')
     assert.equal(rows[0].label, 'REQ-166 BOSS 端支持集团架构')
     assert.equal(rows[1].section, '文档')
     assert.match(captured.lastFetch.url, /\/kjb\/search\?q=%E9%9B%86%E5%9B%A2&limit=6/)

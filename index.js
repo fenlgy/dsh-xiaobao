@@ -205,8 +205,19 @@ export function apply(ctx, config = {}) {
         const method = req.method ?? 'GET'
         const headers = normalizeHeaders(req.headers)
         const origin = headers.origin
-        if (origin !== undefined && origin !== serverOrigin(webCtx)) {
-          send(res, { status: 403, headers: { 'content-type': 'application/json' }, body: '{"ok":false,"error":{"code":"forbidden","message":"cross-origin request"}}' })
+        const expected = serverOrigin(webCtx)
+        if (origin !== undefined && expected !== undefined && !sameOrigin(origin, expected)) {
+          send(res, {
+            status: 403,
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({
+              ok: false,
+              error: {
+                code: 'cross_origin',
+                message: `页面来源 ${origin} 与插件监听地址 ${expected} 不一致；请用同一个地址打开 DSH（localhost 与 127.0.0.1 视为同一台机器）。`,
+              },
+            }),
+          })
           return
         }
         let body
@@ -250,6 +261,29 @@ function normalizeHeaders(raw) {
     headers[name.toLowerCase()] = Array.isArray(value) ? value[0] : value
   }
   return headers
+}
+
+/**
+ * Whether a page origin may call the bridge. `localhost`, `127.0.0.1` and
+ * `[::1]` name the same machine on the same port, and a page opened with one
+ * spelling must not be rejected because the listener reports another.
+ * @param {string} origin - the request's Origin header.
+ * @param {string} expected - this server's origin.
+ */
+export function sameOrigin(origin, expected) {
+  try {
+    const left = new URL(origin)
+    const right = new URL(expected)
+    if (left.port !== right.port || left.protocol !== right.protocol) return false
+    if (left.hostname === right.hostname) return true
+    return isLoopbackHost(left.hostname) && isLoopbackHost(right.hostname)
+  } catch {
+    return false
+  }
+}
+
+function isLoopbackHost(hostname) {
+  return hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '[::1]' || hostname === '::1'
 }
 
 /** The origin the page was served from, or `undefined` before the bind. */

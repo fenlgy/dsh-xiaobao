@@ -9,8 +9,8 @@
 
 ## 它能做什么
 
-- **管理页**：在侧边栏打开「KJB 需求与文档」，浏览 / 搜索 / 筛选需求与文档，查看详情与正文，
-  新建、编辑、删除（删除需二次确认）。
+- **管理页**：在侧边栏打开「KJB 需求与文档」，浏览 / 搜索 / 筛选工作项（需求、任务、缺陷、
+  史诗、子任务）与文档，查看详情与正文，新建、编辑、删除（删除需二次确认）。
 - **对话里引用**：在输入框输入 `@` 搜索需求或文档，选中后插入一个带图标的引用；发送后
   Agent 能看到稳定的 `kjb:work-item/166` / `kjb:doc/45` 引用并据此取数。
 - **管理页引用**：列表和详情上的「引用到对话」会把引用写进会话草稿（已有草稿则追加，
@@ -42,6 +42,9 @@ git clone <this-repo> kjb-in-dsh
 | 凭据名 `apiKeyEnv` | `KJB_API_KEY` | 读取 API Key 用的环境变量名，不是 Key 本身 |
 | 超时 `timeoutMs` | `15000` | 单次请求超时 |
 | API Key | 未配置 | 在设置里填写后写入 DSH 凭据库；留空表示不修改 |
+
+设置里的「测试连接」会分别显示字典 / 工作项 / 文档三个接口的结果——文档接口返回
+`403 该 API Key 没有 prd:read 权限` 时，换一个带文档权限的 Key 即可。
 
 非密钥设置保存在 `$DSH_HOME/kjb/config.json`（0600）；也可以直接编辑 profile 里 `kjb` 行的
 `baseUrl` 作为部署默认值。**API Key 永远不写进插件配置**：对话框保存时走
@@ -110,7 +113,7 @@ Agent 会 `kjb_get` 两条记录 → 按已有文档结构起草 → `kjb_create
 ## 开发
 
 ```bash
-node --test tests/*.test.mjs   # 82 个用例：传输层 / 容错解析 / 浏览器桥 / 工具 / 设置 / 插件装配 / 浏览器端
+node --test tests/*.test.mjs   # 90 个用例：传输层 / 容错解析 / 浏览器桥 / 工具 / 设置 / 插件装配 / 浏览器端 / 真实响应
 node scripts/mock-api/server.mjs  # 本地 mock API，含 400/401/403/404 路径
 ```
 
@@ -136,7 +139,7 @@ tests/                node:test 用例
 
 ## 路线图
 
-- [ ] 用真实 KJB 响应校准 `lib/normalize.js`（见 docs/API.md 的 5 个开放问题）
+- [x] 用真实 KJB 响应校准 `lib/normalize.js`（itemNo / assigneeName / 嵌套 statuses / 编号解析）
 - [ ] 需求看板视图（按状态分列）与批量操作
 - [ ] 文档正文 Markdown 渲染与目录
 - [ ] PRD 模板（按分类选择结构）与「从需求一键生成 PRD」向导

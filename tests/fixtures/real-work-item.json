@@ -1,0 +1,22 @@
+{
+  "id": 322,
+  "itemNo": "REQ-166",
+  "itemType": 10,
+  "status": 11,
+  "statusCategory": 10,
+  "priority": 2,
+  "title": "BOSS  端支持集团架构",
+  "description": null,
+  "assigneeId": 16,
+  "assigneeName": "li",
+  "reporterId": 4,
+  "reporterName": "管理员",
+  "iterationId": 6,
+  "iterationName": "202606B",
+  "dueDate": null,
+  "labels": "金额精度,集团",
+  "createTime": "2026-11-01T02:56:56.000+00:00",
+  "updateTime": "2026-11-11T06:18:09.000+00:00",
+  "parentNo": "REQ-23",
+  "parentTitle": "【CRM】客户手机号变更未同步（已定位）"
+}

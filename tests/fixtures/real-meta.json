@@ -1,0 +1,19 @@
+{
+  "itemTypes": [
+    { "code": 10, "label": "需求", "statuses": [
+      { "code": 11, "label": "待规划", "category": 10, "categoryLabel": "未开始" },
+      { "code": 13, "label": "开发中", "category": 20, "categoryLabel": "进行中" },
+      { "code": 15, "label": "已完成", "category": 30, "categoryLabel": "已完成" }
+    ]},
+    { "code": 20, "label": "任务", "statuses": [
+      { "code": 21, "label": "待办", "category": 10, "categoryLabel": "未开始" },
+      { "code": 23, "label": "已完成", "category": 30, "categoryLabel": "已完成" }
+    ]}
+  ],
+  "priorities": [
+    { "code": 1, "label": "紧急" },
+    { "code": 2, "label": "高" },
+    { "code": 3, "label": "中" },
+    { "code": 4, "label": "低" }
+  ]
+}
