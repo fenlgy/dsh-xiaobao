@@ -23,7 +23,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 
 import { KjbApiError, KjbClient } from './lib/api.js'
-import { BRIDGE_PREFIX, createBridge } from './lib/bridge.js'
+import { BRIDGE_PREFIX, TOKEN_HEADER, createBridge } from './lib/bridge.js'
 import { createOperations } from './lib/operations.js'
 import { effectiveSettings, settingsFile, writeSettings } from './lib/settings.js'
 import { createTools } from './lib/tools.js'
@@ -217,7 +217,7 @@ export function apply(ctx, config = {}) {
           res.end()
           return
         }
-        if (origin !== undefined && expected !== undefined && !isNullOrigin(origin) && !sameOrigin(origin, expected)) {
+        if (origin !== undefined && expected !== undefined && !isShellOrigin(origin) && !sameOrigin(origin, expected)) {
           send(res, {
             status: 403,
             headers: { 'content-type': 'application/json', ...corsHeaders(origin) },
@@ -225,7 +225,7 @@ export function apply(ctx, config = {}) {
               ok: false,
               error: {
                 code: 'cross_origin',
-                message: `页面来源 ${origin} 与插件监听地址 ${expected} 不一致；请用同一个地址打开 DSH（localhost 与 127.0.0.1 视为同一台机器）。`,
+                message: `页面来源 ${origin} 与插件监听地址 ${expected} 不一致；请用同一个地址打开 DSH（localhost 与 127.0.0.1 视为同一台机器，桌面端 dsh-app://app 已放行）。`,
               },
             }),
           })
@@ -243,6 +243,14 @@ export function apply(ctx, config = {}) {
             })
             return
           }
+        }
+        // The Desktop window cannot always receive the page token (its boot
+        // injections are a snapshot), but `dsh-app://app` is app-owned and its
+        // requests already passed the origin gate above. Treat that origin as
+        // the page the token names, so the Desktop keeps working across a
+        // plugin install that happened after the Host booted.
+        if (isShellOrigin(origin) && headers[TOKEN_HEADER] === undefined) {
+          headers[TOKEN_HEADER] = token
         }
         const response = await bridge.handle({
           method,
@@ -293,9 +301,21 @@ export function sameOrigin(origin, expected) {
   }
 }
 
-/** A page loaded from `file://` reports the literal origin `null`. */
-export function isNullOrigin(origin) {
-  return origin === 'null' || origin === 'file://'
+/**
+ * The Desktop application window loads the shell over its own privileged
+ * scheme (`dsh-app://app`), so that — not `http://127.0.0.1` — is the Origin a
+ * page in that window sends. The Desktop host itself accepts only this origin
+ * when it forwards application requests. A `file://` page reports `null`.
+ * @param {string} origin - the request's Origin header.
+ */
+export function isShellOrigin(origin) {
+  if (origin === 'null') return true
+  try {
+    const { protocol } = new URL(origin)
+    return protocol === 'dsh-app:' || protocol === 'dsh:' || protocol === 'file:'
+  } catch {
+    return false
+  }
 }
 
 function isLoopbackHost(hostname) {

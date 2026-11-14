@@ -234,6 +234,24 @@ describe('bridge route', () => {
     assert.equal(fileOrigin.status, 200)
   })
 
+  it('accepts the Desktop application window origin', async () => {
+    const response = await callRoute({ headers: { origin: 'dsh-app://app' } })
+    assert.equal(response.status, 200)
+    assert.equal(response.json.data.configured, true)
+  })
+
+  it('accepts the Desktop window before it has a page token', async () => {
+    const request = createRequest({
+      method: 'GET',
+      url: '/kjb/status',
+      headers: { origin: 'dsh-app://app' },
+    })
+    const { res, captured } = createResponse()
+    await route.handler(request, res)
+    assert.equal(captured.status, 200)
+    assert.equal(JSON.parse(captured.body).data.configured, true)
+  })
+
   it('answers a CORS preflight before the token check', async () => {
     const request = createRequest({
       method: 'OPTIONS',
