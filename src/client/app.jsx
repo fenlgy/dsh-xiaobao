@@ -580,7 +580,7 @@ export function KjbApp({ env }) {
                     data-selected={detail?.kind === row.kind && String(detail?.id) === String(row.id) ? 'true' : 'false'}
                     onClick={() => void openRecord(row)}
                   >
-                    <TableCell className="w-[40px] pl-3 pr-0" onClick={event => event.stopPropagation()}>
+                    <TableCell className="kjb-row-menu w-[40px] pl-3 pr-0" onClick={event => event.stopPropagation()}>
                       <RowMenu
                         row={row}
                         t={t}

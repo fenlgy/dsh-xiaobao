@@ -228,6 +228,27 @@ body[data-theme="dark"] .kjb-portal {
   background: var(--kjb-hover);
 }
 
+/* The row action menu appears on hover or keyboard focus, like the issue list. */
+.kjb-row-menu {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms ease;
+}
+
+.kjb-table-row:hover .kjb-row-menu,
+.kjb-table-row:focus-within .kjb-row-menu,
+.kjb-row-menu:has([data-state="open"]) {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+@media (hover: none) {
+  .kjb-row-menu {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
 .kjb-tag {
   display: inline-flex;
   align-items: center;
