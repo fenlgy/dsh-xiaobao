@@ -13,8 +13,8 @@ const SelectTrigger = React.forwardRef(function SelectTrigger({ className, child
     <SelectPrimitive.Trigger
       ref={ref}
       className={cn(
-        'flex h-8 w-full items-center justify-between gap-1 rounded-md border border-input bg-transparent px-2.5 text-sm outline-none transition-colors',
-        'focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 disabled:cursor-not-allowed disabled:opacity-50',
+        'flex h-8 w-full items-center justify-between gap-1 rounded-md border border-[var(--kjb-strong-border)] bg-card px-2.5 text-sm outline-none transition-colors',
+        'hover:border-[var(--kjb-faint)] focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/20 disabled:cursor-not-allowed disabled:opacity-50',
         '[&>span]:truncate',
         className,
       )}
