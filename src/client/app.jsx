@@ -452,7 +452,7 @@ export function KjbApp({ env }) {
             <Table>
               <TableHeader className="sticky top-0 z-10 bg-card">
                 <TableRow className="hover:bg-transparent">
-                  <TableHead className="kjb-table-head h-9 w-[72px] pl-6">{t('colId')}</TableHead>
+                  <TableHead className="kjb-table-head h-9 w-[96px] pl-6">{tab === 'work-item' ? t('colCode') : t('colDocId')}</TableHead>
                   <TableHead className="kjb-table-head h-9">{t('colTitle')}</TableHead>
                   {tab === 'work-item' ? (
                     <>
@@ -484,12 +484,13 @@ export function KjbApp({ env }) {
                     data-selected={detail?.kind === row.kind && String(detail?.id) === String(row.id) ? 'true' : 'false'}
                     onClick={() => void openRecord(row)}
                   >
-                    <TableCell className="kjb-id pl-6">#{row.id}</TableCell>
+                    <TableCell className="kjb-id pl-6" title={`#${row.id}`}>
+                      {row.code || `#${row.id}`}
+                    </TableCell>
                     <TableCell>
                       <div className="flex min-w-0 items-center gap-2">
                         <TypeIcon itemType={row.itemType} />
                         <span className="truncate text-[14px] font-medium">{row.title}</span>
-                        {row.code ? <span className="kjb-tag kjb-tag-gray shrink-0">{row.code}</span> : null}
                       </div>
                     </TableCell>
                     {tab === 'work-item' ? (
@@ -655,8 +656,7 @@ function RecordDetail({ record, t, onQuote, onEdit, onDelete }) {
           <SheetTitle>{item.title}</SheetTitle>
         </div>
         <SheetDescription className="flex flex-wrap items-center gap-2">
-          <span className="kjb-id">#{item.id}</span>
-          {item.code ? <span className="kjb-tag kjb-tag-gray">{item.code}</span> : null}
+          <span className="kjb-id" title={`#${item.id}`}>{item.code || `#${item.id}`}</span>
           <StatusTag label={item.statusLabel} value={item.status} category={item.statusCategory} />
           <PriorityTag value={item.priority} label={item.priorityLabel} />
         </SheetDescription>

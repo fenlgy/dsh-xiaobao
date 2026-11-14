@@ -120,7 +120,7 @@ const checks = {
   'status chip': html.includes('kjb-tag-blue'),
   'avatar': html.includes('kjb-avatar'),
   'due badge': html.includes('2026年12月15日截止'),
-  'id column': html.includes('#322'),
+  'code column': html.includes('REQ-166') && !html.includes('>#322<'),
 }
 let ok = true
 for (const [name, pass] of Object.entries(checks)) {
