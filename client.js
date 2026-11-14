@@ -34,19 +34,65 @@ window.__ModuleLoader__.load({
 
     // #region transport
 
-    /** Absolute URL of the host bridge, derived the way the shell does. */
-    function bridgeBase() {
-      const transport = globalThis.__DSH_TRANSPORT__
-      const anchor =
-        (transport && typeof transport.streamBaseUrl === 'string' && transport.streamBaseUrl)
-        || (typeof document !== 'undefined' && document.baseURI)
-        || (typeof location !== 'undefined' && location.href)
-        || 'http://127.0.0.1/'
-      try {
-        return new URL(BRIDGE, anchor).href.replace(/\/$/, '')
-      } catch {
-        return BRIDGE
+    /**
+     * Candidate bridge roots, most likely first.
+     *
+     * The plugin page sometimes runs on a shell-owned origin that is not the
+     * Host HTTP origin (the desktop shell can supply `__DSH_TRANSPORT__`), so a
+     * relative path is not guaranteed to reach the Host. The page tries these in
+     * order and remembers the first one that answers:
+     *   1. the document's own origin (the normal Web case),
+     *   2. the origin injected with the page token,
+     *   3. the shell transport base, when one exists.
+     */
+    function bridgeBases() {
+      const bases = []
+      const push = value => {
+        try {
+          if (typeof value !== 'string' || value === '') return
+          const url = new URL(value)
+          if (url.protocol !== 'http:' && url.protocol !== 'https:') return
+          const href = `${url.origin}${BRIDGE}`
+          if (!bases.includes(href)) bases.push(href)
+        } catch {
+          /* ignore a malformed candidate */
+        }
       }
+      if (typeof document !== 'undefined' && typeof document.baseURI === 'string') {
+        try {
+          push(new URL(BRIDGE, document.baseURI).href)
+        } catch {
+          /* a document without a usable base falls through */
+        }
+      }
+      const injected = globalThis.__KJB_PLUGIN__
+      if (injected && typeof injected.origin === 'string') {
+        push(`${injected.origin}${injected.path ?? BRIDGE}`)
+      }
+      const transport = globalThis.__DSH_TRANSPORT__
+      if (transport && typeof transport.streamBaseUrl === 'string') {
+        push(new URL(BRIDGE, transport.streamBaseUrl).href)
+      }
+      return bases
+    }
+
+    /** The bridge root that answered last; tried first on the next call. */
+    let activeBase
+
+    /** Turn one HTTP reply into unwrapped data or a thrown BridgeError. */
+    async function readBridgeReply(response, url) {
+      let payload
+      try {
+        payload = await response.json()
+      } catch {
+        payload = undefined
+      }
+      if (!response.ok || payload?.ok !== true) {
+        const code = payload?.error?.code ?? `http_${response.status}`
+        const message = payload?.error?.message ?? `插件服务返回 HTTP ${response.status}（${url}）`
+        throw new BridgeError(message, response.status, code)
+      }
+      return payload.data
     }
 
     /** The bridge token injected into this page, if the host rendered it. */
@@ -65,43 +111,58 @@ window.__ModuleLoader__.load({
     }
 
     /**
-     * Call one bridge endpoint.
+     * Call one bridge endpoint, trying each candidate root until one answers.
+     *
+     * A network failure (the reply never arrived) moves to the next candidate;
+     * an HTTP failure stops, because that root did reach a bridge and its answer
+     * is the real one.
      * @param {string} path - path after `/kjb`, e.g. `/items/work-item`.
      * @param {{method?: string, query?: Record<string, unknown>, body?: unknown}} [options]
      */
     async function api(path, { method = 'GET', query, body } = {}) {
-      const url = new URL(`${bridgeBase()}${path}`)
-      for (const [name, value] of Object.entries(query ?? {})) {
-        if (value === undefined || value === null || value === '') continue
-        url.searchParams.set(name, String(value))
-      }
       const token = bridgeToken()
       const headers = { accept: 'application/json' }
       if (token !== undefined) headers[TOKEN_HEADER] = token
       if (body !== undefined) headers['content-type'] = 'application/json'
-      let response
-      try {
-        response = await fetch(url.href, {
-          method,
-          headers,
-          body: body === undefined ? undefined : JSON.stringify(body),
-          credentials: 'same-origin',
-        })
-      } catch (error) {
-        throw new BridgeError(`无法连接插件服务：${error instanceof Error ? error.message : String(error)}`, 0, 'network')
+      const candidates = activeBase === undefined
+        ? bridgeBases()
+        : [activeBase, ...bridgeBases().filter(base => base !== activeBase)]
+      const tried = []
+      let lastError
+      for (const base of candidates) {
+        const url = new URL(`${base}${path}`)
+        for (const [name, value] of Object.entries(query ?? {})) {
+          if (value === undefined || value === null || value === '') continue
+          url.searchParams.set(name, String(value))
+        }
+        tried.push(url.href)
+        let response
+        try {
+          response = await fetch(url.href, {
+            method,
+            headers,
+            body: body === undefined ? undefined : JSON.stringify(body),
+            credentials: 'same-origin',
+            cache: 'no-store',
+          })
+        } catch (error) {
+          lastError = error
+          continue
+        }
+        const data = await readBridgeReply(response, url.href)
+        activeBase = base
+        return data
       }
-      let payload
-      try {
-        payload = await response.json()
-      } catch {
-        payload = undefined
-      }
-      if (!response.ok || payload?.ok !== true) {
-        const code = payload?.error?.code ?? `http_${response.status}`
-        const message = payload?.error?.message ?? `插件服务返回 HTTP ${response.status}`
-        throw new BridgeError(message, response.status, code)
-      }
-      return payload.data
+      const page = typeof document !== 'undefined' && typeof document.baseURI === 'string'
+        ? document.baseURI
+        : '(unknown)'
+      const injected = globalThis.__KJB_PLUGIN__
+      throw new BridgeError(
+        `无法连接插件服务：${lastError instanceof Error ? lastError.message : 'Failed to fetch'}`
+        + `｜页面 ${page}｜token ${injected?.token ? '已注入' : '未注入'}｜已尝试 ${tried.join('、')}`,
+        0,
+        'network',
+      )
     }
 
     /** Human wording for a failed bridge call. */
@@ -117,7 +178,7 @@ window.__ModuleLoader__.load({
         if (error.code === 'unauthorized' || error.code === 'forbidden') return error.message
         if (error.code === 'not_found') return error.message
         if (error.code === 'timeout') return t('errorTimeout')
-        if (error.code === 'network') return t('errorNetwork')
+        if (error.code === 'network') return error.status === 0 ? error.message : t('errorNetwork')
         return error.message
       }
       return error instanceof Error ? error.message : String(error)

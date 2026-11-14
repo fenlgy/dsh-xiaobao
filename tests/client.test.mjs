@@ -173,6 +173,49 @@ describe('@ reference source', () => {
     assert.equal(captured.lastFetch.init.headers['x-kjb-plugin-token'], 'page-token')
   })
 
+  it('prefers the injected origin over a shell transport base', async () => {
+    const savedInjected = globalThis.__KJB_PLUGIN__
+    const savedTransport = globalThis.__DSH_TRANSPORT__
+    globalThis.__KJB_PLUGIN__ = { token: 'page-token', path: '/kjb', origin: 'http://127.0.0.1:12345' }
+    globalThis.__DSH_TRANSPORT__ = { streamBaseUrl: 'http://127.0.0.1:9/' }
+    try {
+      await calls.sources[0].candidates({ sessionId: 's1' }, { query: 'x', signal: new AbortController().signal })
+      assert.match(captured.lastFetch.url, /^http:\/\/127\.0\.0\.1:12345\/kjb\/search/)
+    } finally {
+      globalThis.__KJB_PLUGIN__ = savedInjected
+      globalThis.__DSH_TRANSPORT__ = savedTransport
+    }
+  })
+
+  it('falls through to the next candidate when a root does not answer', async () => {
+    const savedFetch = globalThis.fetch
+    const savedInjected = globalThis.__KJB_PLUGIN__
+    const savedTransport = globalThis.__DSH_TRANSPORT__
+    const attempts = []
+    globalThis.__KJB_PLUGIN__ = { token: 'page-token', path: '/kjb' }
+    globalThis.__DSH_TRANSPORT__ = { streamBaseUrl: 'http://127.0.0.1:9/' }
+    globalThis.fetch = async url => {
+      attempts.push(String(url))
+      if (attempts.length === 1) throw new TypeError('Failed to fetch')
+      return {
+        ok: true,
+        status: 200,
+        async json() {
+          return { ok: true, data: { query: '', workItems: [], documents: [], errors: [] } }
+        },
+      }
+    }
+    try {
+      await calls.sources[0].candidates({ sessionId: 's1' }, { query: 'x', signal: new AbortController().signal })
+      assert.equal(attempts.length, 2)
+      assert.match(attempts[1], /^http:\/\/127\.0\.0\.1:9\/kjb\/search/)
+    } finally {
+      globalThis.fetch = savedFetch
+      globalThis.__KJB_PLUGIN__ = savedInjected
+      globalThis.__DSH_TRANSPORT__ = savedTransport
+    }
+  })
+
   it('omits the token when the page was not injected', async () => {
     const saved = globalThis.__KJB_PLUGIN__
     globalThis.__KJB_PLUGIN__ = undefined

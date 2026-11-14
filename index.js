@@ -193,7 +193,11 @@ export function apply(ctx, config = {}) {
     })
 
     webCtx.effect(() => webCtx.on('webserver/index-inject', (table) => {
-      table.push({ kind: 'global', name: '__KJB_PLUGIN__', value: { token, path: BRIDGE_PREFIX, version: VERSION } })
+      table.push({
+        kind: 'global',
+        name: '__KJB_PLUGIN__',
+        value: { token, path: BRIDGE_PREFIX, version: VERSION, origin: serverOrigin(webCtx) },
+      })
     }), 'kjb: bridge token injection')
 
     webCtx.effect(() => webCtx.webServer.register({
@@ -206,10 +210,17 @@ export function apply(ctx, config = {}) {
         const headers = normalizeHeaders(req.headers)
         const origin = headers.origin
         const expected = serverOrigin(webCtx)
-        if (origin !== undefined && expected !== undefined && !sameOrigin(origin, expected)) {
+        // Preflight never carries the token, so it is answered before the token
+        // check with the CORS metadata the browser needs for the real request.
+        if (method === 'OPTIONS') {
+          res.writeHead(204, corsHeaders(origin))
+          res.end()
+          return
+        }
+        if (origin !== undefined && expected !== undefined && !isNullOrigin(origin) && !sameOrigin(origin, expected)) {
           send(res, {
             status: 403,
-            headers: { 'content-type': 'application/json' },
+            headers: { 'content-type': 'application/json', ...corsHeaders(origin) },
             body: JSON.stringify({
               ok: false,
               error: {
@@ -240,7 +251,7 @@ export function apply(ctx, config = {}) {
           headers,
           body,
         })
-        send(res, response)
+        send(res, { ...response, headers: { ...corsHeaders(origin), ...response.headers } })
       },
     }), 'kjb: bridge route')
 
@@ -282,8 +293,29 @@ export function sameOrigin(origin, expected) {
   }
 }
 
+/** A page loaded from `file://` reports the literal origin `null`. */
+export function isNullOrigin(origin) {
+  return origin === 'null' || origin === 'file://'
+}
+
 function isLoopbackHost(hostname) {
   return hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '[::1]' || hostname === '::1'
+}
+
+/**
+ * CORS metadata for one page origin. The bridge still requires the page token
+ * on every real request, so allowing the browser to read a cross-origin answer
+ * grants a foreign page nothing beyond the error it would otherwise not see.
+ */
+function corsHeaders(origin) {
+  if (typeof origin !== 'string' || origin === '') return {}
+  return {
+    'access-control-allow-origin': origin,
+    'access-control-allow-methods': 'GET,POST,PUT,DELETE,OPTIONS',
+    'access-control-allow-headers': 'content-type,x-kjb-plugin-token',
+    'access-control-max-age': '600',
+    vary: 'Origin',
+  }
 }
 
 /** The origin the page was served from, or `undefined` before the bind. */

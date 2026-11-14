@@ -148,11 +148,15 @@ describe('registration', () => {
     assert.match(fake.sections[0].text, /kjb:work-item\/166/)
   })
 
-  it('registers a prefix route and injects the page token', () => {
+  it('registers a prefix route and injects the page token and origin', () => {
     assert.equal(route.kind, 'prefix')
     assert.equal(route.path, '/kjb')
     assert.equal(typeof token, 'string')
     assert.ok(token.length > 20)
+    const table = []
+    fake.listeners.get('webserver/index-inject')(table)
+    assert.equal(table[0].value.origin, 'http://127.0.0.1:12345')
+    assert.equal(table[0].value.path, '/kjb')
   })
 })
 
@@ -221,6 +225,33 @@ describe('bridge route', () => {
   it('accepts the page origin', async () => {
     const response = await callRoute({ headers: { origin: 'http://127.0.0.1:12345' } })
     assert.equal(response.status, 200)
+  })
+
+  it('accepts the localhost spelling and a file:// (null) page origin', async () => {
+    const alias = await callRoute({ headers: { origin: 'http://localhost:12345' } })
+    assert.equal(alias.status, 200)
+    const fileOrigin = await callRoute({ headers: { origin: 'null' } })
+    assert.equal(fileOrigin.status, 200)
+  })
+
+  it('answers a CORS preflight before the token check', async () => {
+    const request = createRequest({
+      method: 'OPTIONS',
+      url: '/kjb/settings',
+      headers: { origin: 'http://localhost:12345' },
+    })
+    const { res, captured } = createResponse()
+    await route.handler(request, res)
+    assert.equal(captured.status, 204)
+    assert.equal(captured.headers['access-control-allow-origin'], 'http://localhost:12345')
+    assert.match(captured.headers['access-control-allow-headers'], /x-kjb-plugin-token/)
+  })
+
+  it('lets a cross-origin page read its own rejection', async () => {
+    const response = await callRoute({ headers: { origin: 'https://evil.example' } })
+    assert.equal(response.status, 403)
+    assert.equal(response.headers['access-control-allow-origin'], 'https://evil.example')
+    assert.equal(response.json.error.code, 'cross_origin')
   })
 
   it('rejects a malformed JSON body', async () => {
