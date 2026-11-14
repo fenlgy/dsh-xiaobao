@@ -47,10 +47,8 @@ import {
 } from './components/ui/dialog.jsx'
 import {
   Sheet,
-  SheetBody,
   SheetContent,
   SheetDescription,
-  SheetFooter,
   SheetHeader,
   SheetTitle,
 } from './components/ui/sheet.jsx'
@@ -122,6 +120,15 @@ function Avatar({ name }) {
       {String(name).slice(0, 1)}
     </span>
   )
+}
+
+/** `2026/12/15` — date-only fields in the issue rail. */
+function formatDate(value) {
+  if (typeof value !== 'string' || value === '') return ''
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return value
+  const pad = input => String(input).padStart(2, '0')
+  return `${date.getFullYear()}/${pad(date.getMonth() + 1)}/${pad(date.getDate())}`
 }
 
 /** `2026/11/14 17:30` — the list timestamp format. */
@@ -564,15 +571,15 @@ export function KjbApp({ env }) {
       </div>
 
       <Sheet open={detailOpen} onOpenChange={setDetailOpen}>
-        <SheetContent>
+        <SheetContent className="w-[min(1080px,94vw)] p-0">
           {detailLoading ? (
-            <div className="flex flex-col gap-3 p-5">
-              <Skeleton className="h-6 w-2/3" />
+            <div className="flex flex-col gap-3 p-6">
+              <Skeleton className="h-7 w-2/3" />
               <Skeleton className="h-4 w-1/3" />
               <Skeleton className="h-40 w-full" />
             </div>
           ) : detail === undefined ? null : (
-            <RecordDetail
+            <IssueDetail
               record={detail}
               t={t}
               onQuote={() => quote({ kind: detail.kind, id: detail.item.id, title: detail.item.title })}
@@ -632,60 +639,110 @@ export function KjbApp({ env }) {
   )
 }
 
-/** Read-only record view inside the drawer. */
-function RecordDetail({ record, t, onQuote, onEdit, onDelete }) {
+/** Read-only issue panel: description + children on the left, fields on the right. */
+function IssueDetail({ record, t, onQuote, onEdit, onDelete }) {
   const item = record.item
-  const body = record.kind === 'document' ? item.content : item.description
-  const metaRows = [
-    [t('colType'), item.itemTypeLabel],
-    [t('colCategory'), item.categoryName],
-    [t('fieldOwner'), item.owner],
-    [t('fieldStatus'), item.statusLabel],
-    [t('fieldPriority'), item.priorityLabel],
-    [t('fieldIteration'), item.iteration],
-    [t('fieldDue'), item.dueDate],
-    [t('fieldCreated'), item.createdAt ? formatDateTime(item.createdAt) : ''],
-    [t('fieldUpdated'), item.updatedAt ? formatDateTime(item.updatedAt) : ''],
-  ].filter(([, value]) => value !== undefined && value !== null && value !== '')
+  const isDocument = record.kind === 'document'
+  const body = isDocument ? item.content : item.description
+  const children = item.children ?? []
+  const done = children.filter(child => String(child.statusCategory) === '30'
+    || /已完成|已修复|已通过/.test(child.statusLabel ?? '')).length
+  const percent = children.length === 0 ? 0 : Math.round((done / children.length) * 100)
+
+  const railRow = (label, value) => (
+    <div className="flex flex-col gap-1 border-b border-border py-3 last:border-b-0">
+      <span className="text-xs text-[var(--color-muted-foreground)]">{label}</span>
+      <div className="min-w-0 text-[13px]">
+        {value === undefined || value === null || value === ''
+          ? <span className="text-[var(--color-muted-foreground)]">—</span>
+          : value}
+      </div>
+    </div>
+  )
 
   return (
-    <>
-      <SheetHeader>
-        <div className="flex items-center gap-2 pr-6">
+    <div className="flex h-full min-h-0 flex-col">
+      <SheetHeader className="border-b border-border px-6 py-4 pr-14">
+        <div className="flex items-center gap-2 text-xs text-[var(--color-muted-foreground)]">
           <TypeIcon itemType={item.itemType} />
-          <SheetTitle>{item.title}</SheetTitle>
-        </div>
-        <SheetDescription className="flex flex-wrap items-center gap-2">
           <span className="kjb-id" title={`#${item.id}`}>{item.code || `#${item.id}`}</span>
-          <StatusTag label={item.statusLabel} value={item.status} category={item.statusCategory} />
-          <PriorityTag value={item.priority} label={item.priorityLabel} />
-        </SheetDescription>
+          <span>·</span>
+          <span>{item.itemTypeLabel || (isDocument ? t('tabDocuments') : '')}</span>
+        </div>
+        <SheetTitle className="text-lg leading-7">{item.title}</SheetTitle>
+        <SheetDescription className="sr-only">{item.title}</SheetDescription>
+        <div className="mt-1 flex flex-wrap items-center gap-2">
+          <Button size="sm" variant="outline" onClick={onEdit}><Pencil />{t('edit')}</Button>
+          <Button size="sm" variant="outline" onClick={onQuote}><AtSign />{t('quote')}</Button>
+          <Button size="sm" variant="ghost" className="text-[var(--kjb-red)]" onClick={onDelete}><Trash2 />{t('delete')}</Button>
+        </div>
       </SheetHeader>
-      <SheetBody>
-        <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-xs">
-          {metaRows.map(([label, value]) => (
-            <div key={label} className="flex min-w-0 flex-col">
-              <dt className="text-[var(--color-muted-foreground)]">{label}</dt>
-              <dd className="truncate">{value}</dd>
-            </div>
-          ))}
-        </dl>
-        <div className="rounded border border-border bg-background px-3 py-3">
+
+      <div className="flex min-h-0 flex-1">
+        <div className="min-w-0 flex-1 overflow-auto px-6 py-5">
+          <h3 className="mb-2 text-[13px] font-semibold">{t('fieldDescriptionTitle')}</h3>
           {body ? (
-            <pre className="whitespace-pre-wrap break-words font-sans text-[13px] leading-6">{body}</pre>
+            <pre className="whitespace-pre-wrap break-words font-sans text-[13px] leading-7">{body}</pre>
           ) : (
             <p className="text-xs text-[var(--color-muted-foreground)]">{t('noBody')}</p>
           )}
+
+          {children.length > 0 ? (
+            <section className="mt-8 border-t border-border pt-5">
+              <div className="flex items-center gap-3">
+                <h3 className="text-[13px] font-semibold">{t('childItems')}</h3>
+                <div className="ml-auto flex w-[260px] items-center gap-2">
+                  <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[var(--kjb-chip)]">
+                    <div className="h-full rounded-full bg-[var(--kjb-blue)]" style={{ width: `${percent}%` }} />
+                  </div>
+                  <span className="shrink-0 text-xs text-[var(--color-muted-foreground)]">
+                    {t('childProgress', { done, total: children.length })}
+                  </span>
+                </div>
+              </div>
+              <ul className="mt-2 divide-y divide-border">
+                {children.map(child => (
+                  <li key={child.id} className="flex items-center gap-2 py-2">
+                    <TypeIcon itemType={child.itemType} />
+                    <span className="kjb-id w-[76px] shrink-0">{child.code || `#${child.id}`}</span>
+                    <span className="min-w-0 flex-1 truncate text-[13px]">{child.title}</span>
+                    <PriorityTag value={child.priority} label={child.priorityLabel} />
+                    <StatusTag label={child.statusLabel} value={child.status} category={child.statusCategory} />
+                    {child.owner ? <Avatar name={child.owner} /> : null}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
         </div>
-      </SheetBody>
-      <SheetFooter>
-        <Button onClick={onQuote}><AtSign />{t('quote')}</Button>
-        <Button variant="outline" onClick={onEdit}><Pencil />{t('edit')}</Button>
-        <div className="ml-auto">
-          <Button variant="destructive" onClick={onDelete}><Trash2 />{t('delete')}</Button>
-        </div>
-      </SheetFooter>
-    </>
+
+        <aside className="w-[268px] shrink-0 overflow-auto border-l border-border px-5 py-2">
+          {railRow(t('fieldStatus'), item.statusLabel
+            ? <StatusTag label={item.statusLabel} value={item.status} category={item.statusCategory} />
+            : undefined)}
+          {railRow(t('fieldOwner'), item.owner
+            ? <span className="flex items-center gap-1.5 whitespace-nowrap"><Avatar name={item.owner} />{item.owner}</span>
+            : undefined)}
+          {railRow(t('fieldPriority'), item.priorityLabel
+            ? <PriorityTag value={item.priority} label={item.priorityLabel} />
+            : undefined)}
+          {railRow(t('fieldDue'), item.dueDate ? formatDate(item.dueDate) : undefined)}
+          {railRow(t('fieldStart'), item.expectationStart ? formatDate(item.expectationStart) : undefined)}
+          {railRow(t('fieldIteration'), item.iteration)}
+          {railRow(t('colCategory'), item.categoryName)}
+          {railRow(t('fieldLabels'), item.labels?.length
+            ? <span className="flex flex-wrap gap-1">{item.labels.map(label => <span key={label} className="kjb-tag kjb-tag-gray">{label}</span>)}</span>
+            : undefined)}
+
+          <div className="mt-4 flex items-center gap-2 text-xs text-[var(--color-muted-foreground)]">
+            {item.creator ? <Avatar name={item.creator} /> : null}
+            <span className="truncate">
+              {item.creator || '—'} {t('createdAtSuffix')} {item.createdAt ? relativeTime(item.createdAt) : '—'}
+            </span>
+          </div>
+        </aside>
+      </div>
+    </div>
   )
 }
 

@@ -25,7 +25,7 @@ globalThis.cancelAnimationFrame = id => clearTimeout(id)
 for (const name of [
   'DocumentFragment', 'Event', 'CustomEvent', 'MouseEvent', 'KeyboardEvent', 'PointerEvent',
   'HTMLInputElement', 'HTMLButtonElement', 'HTMLDivElement', 'HTMLSpanElement', 'HTMLTextAreaElement',
-  'DOMRect', 'Range', 'Selection', 'MutationObserver', 'CSS',
+  'DOMRect', 'Range', 'Selection', 'MutationObserver', 'CSS', 'NodeFilter', 'NodeIterator', 'TreeWalker', 'HTMLCollection', 'NamedNodeMap',
 ]) {
   if (window[name] !== undefined) globalThis[name] = window[name]
 }
@@ -56,8 +56,35 @@ const items = [
   },
 ]
 
+const children = [
+  { id: '100', code: 'SUB-1', title: '按时发斯蒂芬', itemType: 20, itemTypeLabel: '任务', status: 23, statusLabel: '已完成', statusCategory: 30, priority: 3, priorityLabel: '中', owner: '老村长' },
+  { id: '101', code: 'SUB-2', title: '官网总体框架设计', itemType: 10, itemTypeLabel: '需求', status: 11, statusLabel: '待规划', statusCategory: 10, priority: 1, priorityLabel: '紧急', owner: '' },
+]
+
 const fetchStub = async url => {
   const text = String(url)
+  if (/\/items\/work-item\/\d+$/.test(text)) {
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({
+        ok: true,
+        data: {
+          kind: 'work-item',
+          ref: 'kjb:work-item/322',
+          item: {
+            ...items[0],
+            description: '介绍清楚公司实力，服务范围，以及特点',
+            iteration: '202606B',
+            dueDate: '2026-12-15',
+            expectationStart: '2026-11-20',
+            labels: ['体验', '金额精度'],
+            children,
+          },
+        },
+      }),
+    }
+  }
   const body = text.includes('/settings')
     ? { ok: true, data: { settings: {}, status: { configured: true, baseUrl: 'http://localhost:5174', version: '0.1.0', apiKeyConfigured: true, timeoutMs: 15000 } } }
     : text.includes('/meta')
@@ -110,7 +137,13 @@ createRoot(document.getElementById('host')).render(
 )
 await new Promise(resolve => setTimeout(resolve, 300))
 
+// Open the first row and let the detail panel load its record.
+const firstRow = document.querySelector('.kjb-table-row')
+firstRow?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+await new Promise(resolve => setTimeout(resolve, 250))
+
 const html = document.getElementById('host').innerHTML
+const panel = document.querySelector('[role="dialog"]')?.innerHTML ?? ''
 const failed = document.getElementById('failed')?.textContent
 const checks = {
   'no render error': errors.length === 0 && failed === undefined,
@@ -121,6 +154,10 @@ const checks = {
   'avatar': html.includes('kjb-avatar'),
   'due badge': html.includes('2026年12月15日截止'),
   'code column': html.includes('REQ-166') && !html.includes('>#322<'),
+  'detail title': panel.includes('BOSS 端支持集团架构'),
+  'detail description': panel.includes('介绍清楚公司实力'),
+  'detail rail': panel.includes('处理人') && panel.includes('开始日期') && panel.includes('创建于'),
+  'detail children': panel.includes('子事项') && panel.includes('1/2 已完成') && panel.includes('按时发斯蒂芬'),
 }
 let ok = true
 for (const [name, pass] of Object.entries(checks)) {
