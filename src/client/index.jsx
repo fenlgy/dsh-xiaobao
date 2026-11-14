@@ -61,7 +61,7 @@ function PanelIcon({ size = 18, active = false }) {
 }
 
 /** Non-interactive chip for a KJB mention in a sent user message. */
-function KjbMentionChip({ node, raw }) {
+function KjbMentionChip({ node, raw, t }) {
   const h = createElement
   const label = node?.data?.label ?? ''
   const isDoc = String(raw ?? '').includes('kjb:doc/')
@@ -70,7 +70,7 @@ function KjbMentionChip({ node, raw }) {
     { className: 'kjb-chip', title: raw },
     h('span', { className: 'kjb-chip-icon' }, pluginGlyph(h, 12)),
     h('span', { className: 'kjb-chip-label' }, label),
-    isDoc ? h('span', { className: 'kjb-chip-kind' }, '文档') : null,
+    isDoc ? h('span', { className: 'kjb-chip-kind' }, (t?.('tabDocuments')) ?? '文档') : null,
   )
 }
 
@@ -117,7 +117,7 @@ function installStyles() {
 }
 
 /** Build the `@` source over the same bridge the page uses. */
-function createReferenceSource() {
+function createReferenceSource(t) {
   return {
     trigger: '@',
     name: 'kjb',
@@ -134,7 +134,7 @@ function createReferenceSource() {
             label: row.code ? `${row.code} ${row.title}` : row.title,
             description: [row.statusLabel, row.priorityLabel, row.owner].filter(Boolean).join(' · '),
             icon: 'file',
-            section: '工作项',
+            section: t('tabWorkItems'),
             value: JSON.stringify({ kind: 'work-item', id: row.id, title: row.title }),
           })),
           ...(data.documents ?? []).map(row => ({
@@ -142,7 +142,7 @@ function createReferenceSource() {
             label: row.title,
             description: [row.categoryName, row.statusLabel].filter(Boolean).join(' · '),
             icon: 'file',
-            section: '文档',
+            section: t('tabDocuments'),
             value: JSON.stringify({ kind: 'document', id: row.id, title: row.title }),
           })),
         ]
@@ -222,7 +222,7 @@ window.__ModuleLoader__.load({
         ))
 
         ctx.inject(['inputTriggers'], triggerCtx => {
-          const source = createReferenceSource()
+          const source = createReferenceSource(t)
           triggerCtx.effect(() => triggerCtx.inputTriggers.registerSource(source), 'kjb: @ source')
         })
 
