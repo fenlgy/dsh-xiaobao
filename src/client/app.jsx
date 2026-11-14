@@ -379,7 +379,6 @@ export function KjbApp({ env }) {
           <Button className="h-8 gap-1 px-3" disabled={!configured} onClick={() => setDialog({ mode: 'create' })}>
             <Plus />
             {t('create')}
-            <ChevronDown className="size-3.5 opacity-60" />
           </Button>
         </div>
       </div>
@@ -389,7 +388,6 @@ export function KjbApp({ env }) {
         <h1 className="text-base font-semibold leading-6">
           {tab === 'work-item' ? t('scopeAllOpen') : t('scopeAllDocuments')}
         </h1>
-        <ChevronDown className="size-4 text-[var(--color-muted-foreground)]" />
         <div className="ml-auto w-[240px]">
           <div className="relative">
             <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-[var(--color-muted-foreground)]" />
