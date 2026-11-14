@@ -2,7 +2,6 @@ import * as React from 'react'
 import {
   Bug,
   CheckCircle2,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
   ClipboardList,
@@ -170,7 +169,6 @@ function FilterChip({ label, value, allValue, onChange, disabled = false, childr
       >
         <span className="text-[var(--color-muted-foreground)]">{label}</span>
         <SelectValue placeholder={allValue} />
-        <ChevronDown className="size-3 text-[var(--color-muted-foreground)]" />
       </SelectTrigger>
       <SelectContent>
         <SelectItem value={ALL}>{allValue}</SelectItem>
@@ -780,7 +778,6 @@ function IssueDetail({ record, meta, t, onQuote, onPatch, onDelete, onError }) {
             <Select value={String(item.status ?? '')} onValueChange={value => void save({ status: Number(value) })}>
               <SelectTrigger className="h-7 w-auto gap-1 rounded border-0 bg-transparent p-0 text-[13px] shadow-none hover:bg-transparent focus-visible:ring-0">
                 <StatusTag label={item.statusLabel} value={item.status} category={item.statusCategory} />
-                <ChevronDown className="size-3 opacity-50" />
               </SelectTrigger>
               <SelectContent>
                 {statusOptions.map(row => (
@@ -806,7 +803,6 @@ function IssueDetail({ record, meta, t, onQuote, onPatch, onDelete, onError }) {
             <Select value={item.priority === null || item.priority === undefined ? undefined : String(item.priority)} onValueChange={value => void save({ priority: Number(value) })}>
               <SelectTrigger className="h-7 w-auto gap-1 rounded border-0 bg-transparent p-0 text-[13px] shadow-none hover:bg-transparent focus-visible:ring-0">
                 <PriorityTag value={item.priority} label={item.priorityLabel} />
-                <ChevronDown className="size-3 opacity-50" />
               </SelectTrigger>
               <SelectContent>
                 {priorityOptions.map(row => (
