@@ -32,7 +32,7 @@ const TableHead = React.forwardRef(function TableHead({ className, ...props }, r
   return (
     <th
       ref={ref}
-      className={cn('h-9 px-3 text-left align-middle text-xs font-medium text-muted-foreground whitespace-nowrap', className)}
+      className={cn('sticky top-0 z-10 h-9 bg-card px-3 text-left align-middle text-xs font-medium whitespace-nowrap text-muted-foreground', className)}
       {...props}
     />
   )

@@ -118,8 +118,9 @@ Agent 会 `kjb_get` 两条记录 → 按已有文档结构起草 → `kjb_create
 
 - **Host**：纯 ESM（`index.js` + `lib/`），零运行时依赖，不 import `@deepseek-ai/*`。
 - **浏览器**：React 18 + **shadcn/ui**（Radix primitives + Tailwind v4）手写组件，
-  `esbuild` 打包成单文件 `client.js`；页面渲染在独立的 React island 里，
-  颜色全部映射 DSH 的 `--dsw-alias-*` token，自动跟随深浅色。
+  `esbuild` 打包成单文件 `client.js`；页面渲染在独立的 React island 里。
+- **视觉**：对齐 Coding.net 的事项列表——顶部下划线页签、筛选 chip、白底表格、
+  彩色类型图标、优先级/状态胶囊、头像、截止日期红标；跟随 DSH 深浅色切换。
 
 ## 开发
 
@@ -127,6 +128,7 @@ Agent 会 `kjb_get` 两条记录 → 按已有文档结构起草 → `kjb_create
 npm install          # 只装打包期依赖（antd 不需要）
 npm run build        # Tailwind 编译 CSS → 内联 → esbuild 打包 dist/client.js
 npm test             # 100 个用例：传输层 / 容错解析 / 桥 / 工具 / 设置 / 装配 / 浏览器产物
+npm run render       # jsdom 里真实渲染整页，捕获「注册成功但渲染崩」的问题
 npm run mock         # 本地 mock API，含 400/401/403/404 路径
 ```
 
@@ -145,6 +147,7 @@ src/client/components/ui/  shadcn 风格组件（button/input/select/dialog/shee
 src/client/core.js    无框架核心：桥传输、mention 语法、格式化
 src/client/styles.css Tailwind + DSH 主题 token 映射
 scripts/build-client.mjs 构建脚本（Tailwind + esbuild）
+scripts/render-check.mjs jsdom 整页渲染检查
 client.js             构建产物（提交）
 locale/*.json         插件展示文案（标题 / 描述 / 详情）
 docs/API.md           API 契约与仍然待确认的字段

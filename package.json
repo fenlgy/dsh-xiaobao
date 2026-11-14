@@ -30,7 +30,8 @@
     "build": "node scripts/build-client.mjs",
     "test": "node --test tests/*.test.mjs",
     "mock": "node scripts/mock-api/server.mjs",
-    "check": "node --check index.js"
+    "check": "node --check index.js",
+    "render": "node scripts/render-check.mjs"
   },
   "dsh": {
     "bundle": {

@@ -1,0 +1,132 @@
+#!/usr/bin/env node
+/**
+ * Render the built browser page in jsdom with mocked bridge replies.
+ *
+ * This catches the class of defect that registration-only tests miss: a slot
+ * entry that registers but throws while rendering (the whole sidebar row then
+ * disappears). Run after `npm run build`:
+ *
+ *   node scripts/render-check.mjs
+ */
+import { JSDOM } from 'jsdom'
+import * as HostReact from 'react'
+import { createRoot } from 'react-dom/client'
+
+const dom = new JSDOM('<!doctype html><html><body><div id="host"></div></body></html>', {
+  url: 'http://127.0.0.1:63822/',
+  pretendToBeVisual: true,
+})
+const { window } = dom
+globalThis.window = window
+globalThis.document = window.document
+globalThis.getComputedStyle = window.getComputedStyle
+globalThis.requestAnimationFrame = callback => setTimeout(callback, 0)
+globalThis.cancelAnimationFrame = id => clearTimeout(id)
+for (const name of [
+  'DocumentFragment', 'Event', 'CustomEvent', 'MouseEvent', 'KeyboardEvent', 'PointerEvent',
+  'HTMLInputElement', 'HTMLButtonElement', 'HTMLDivElement', 'HTMLSpanElement', 'HTMLTextAreaElement',
+  'DOMRect', 'Range', 'Selection', 'MutationObserver', 'CSS',
+]) {
+  if (window[name] !== undefined) globalThis[name] = window[name]
+}
+window.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} }
+window.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} })
+window.__KJB_PLUGIN__ = { token: 'render-check', path: '/kjb', origin: 'http://127.0.0.1:63822' }
+
+const meta = {
+  itemTypes: [
+    { value: 10, label: '需求', statuses: [{ value: 11, label: '待规划', category: 10 }, { value: 15, label: '已完成', category: 30 }] },
+    { value: 20, label: '任务', statuses: [{ value: 21, label: '待办', category: 10 }] },
+  ],
+  statuses: [{ value: 11, label: '待规划', category: 10 }, { value: 15, label: '已完成', category: 30 }],
+  priorities: [{ value: 1, label: '紧急' }, { value: 2, label: '高' }, { value: 3, label: '中' }],
+  categories: [],
+}
+const items = [
+  {
+    ref: 'kjb:work-item/322', kind: 'work-item', id: '322', code: 'REQ-166', title: 'BOSS 端支持集团架构',
+    status: 11, statusLabel: '待规划', statusCategory: 10, priority: 2, priorityLabel: '高',
+    itemType: 10, itemTypeLabel: '需求', owner: 'li', creator: '管理员', iteration: '202606B',
+    dueDate: '2026-12-15', createdAt: '2026-11-01T02:56:56.000+00:00', updatedAt: new Date().toISOString(),
+  },
+  {
+    ref: 'kjb:work-item/70', kind: 'work-item', id: '70', code: 'REQ-14', title: '共保比例展示', status: 15, statusLabel: '已完成',
+    statusCategory: 30, priority: 3, priorityLabel: '中', itemType: 20, itemTypeLabel: '任务',
+    owner: 'chen', creator: 'li', iteration: '', dueDate: '', createdAt: '2026-10-01T02:56:56.000+00:00', updatedAt: '2026-11-05T15:20:29.000+00:00',
+  },
+]
+
+const fetchStub = async url => {
+  const text = String(url)
+  const body = text.includes('/settings')
+    ? { ok: true, data: { settings: {}, status: { configured: true, baseUrl: 'http://localhost:5174', version: '0.1.0', apiKeyConfigured: true, timeoutMs: 15000 } } }
+    : text.includes('/meta')
+      ? { ok: true, data: meta }
+      : { ok: true, data: { kind: 'work-item', items, total: 2, pageNum: 1, pageSize: 20 } }
+  return { ok: true, status: 200, json: async () => body }
+}
+window.fetch = fetchStub
+globalThis.fetch = fetchStub
+
+const errors = []
+class Boundary extends HostReact.Component {
+  constructor(props) { super(props); this.state = { failed: null } }
+  static getDerivedStateFromError(error) { return { failed: error } }
+  componentDidCatch(error) { errors.push(error) }
+  render() {
+    return this.state.failed
+      ? HostReact.createElement('pre', { id: 'failed' }, String(this.state.failed?.stack ?? this.state.failed))
+      : this.props.children
+  }
+}
+
+globalThis.window.__ModuleLoader__ = { load(definition) { globalThis.__definition = definition } }
+await import('../client.js')
+const plugin = globalThis.__definition.factory(name => {
+  if (name === 'react') return HostReact
+  throw new Error(`unexpected require(${name})`)
+})
+
+const registered = {}
+const ctx = {
+  effect(fn) { const disposer = fn(); return typeof disposer === 'function' ? disposer : () => {} },
+  inject(names, callback) { if (names.length > 0) callback(ctx) },
+  get() { return undefined },
+  locale: { register(namespace, dictionaries) { registered[namespace] = dictionaries; return () => {} }, bind: namespace => (key, params) => {
+    const template = registered[namespace]?.zh?.[key] ?? key
+    return params === undefined ? template : template.replace(/\{(\w+)\}/g, (_m, name) => String(params[name] ?? ''))
+  } },
+  slots: { inject(name, factory) { factory(); return () => {} }, register(options, component) { registered[options.name] = component; return () => {} } },
+  inputTriggers: { registerSource() { return () => {} } },
+  uiConversation: { userText: { register() { return () => {} } } },
+  uiWorkspace: { startSession() {} },
+}
+plugin.apply(ctx)
+
+const Page = registered.main
+const env = { t: ctx.locale.bind('kjb'), ctx }
+createRoot(document.getElementById('host')).render(
+  HostReact.createElement(Boundary, null, HostReact.createElement(Page, { env })),
+)
+await new Promise(resolve => setTimeout(resolve, 300))
+
+const html = document.getElementById('host').innerHTML
+const failed = document.getElementById('failed')?.textContent
+const checks = {
+  'no render error': errors.length === 0 && failed === undefined,
+  'table rendered': html.includes('<table'),
+  'record title': html.includes('BOSS 端支持集团架构'),
+  'priority chip': html.includes('kjb-tag-orange'),
+  'status chip': html.includes('kjb-tag-blue'),
+  'avatar': html.includes('kjb-avatar'),
+  'due badge': html.includes('2026年12月15日截止'),
+  'id column': html.includes('#322'),
+}
+let ok = true
+for (const [name, pass] of Object.entries(checks)) {
+  if (!pass) ok = false
+  process.stdout.write(`${pass ? 'PASS' : 'FAIL'}  ${name}\n`)
+}
+if (failed !== undefined) process.stdout.write(`\n${failed.slice(0, 1200)}\n`)
+if (errors.length > 0) process.stdout.write(`\n${errors.map(error => error.message).join('\n')}\n`)
+process.exit(ok ? 0 : 1)

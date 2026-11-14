@@ -1,10 +1,15 @@
 import * as React from 'react'
 import {
+  Bug,
   CheckCircle2,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   ClipboardList,
+  CornerDownRight,
   FileText,
+  Layers,
+  Lightbulb,
   Loader2,
   Pencil,
   Plus,
@@ -12,16 +17,16 @@ import {
   RefreshCw,
   Search,
   Settings2,
+  SquareCheck,
   Trash2,
   XCircle,
 } from 'lucide-react'
-import { api, describeFailure, mentionFor, relativeTime, statusTone } from './core.js'
+import { api, describeFailure, mentionFor, relativeTime } from './core.js'
 import { cn } from './utils.js'
 import { Button } from './components/ui/button.jsx'
 import { Input } from './components/ui/input.jsx'
 import { Textarea } from './components/ui/textarea.jsx'
 import { Label } from './components/ui/label.jsx'
-import { Badge } from './components/ui/badge.jsx'
 import { Checkbox } from './components/ui/checkbox.jsx'
 import { Skeleton } from './components/ui/skeleton.jsx'
 import {
@@ -31,7 +36,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from './components/ui/select.jsx'
-import { Tabs, TabsList, TabsTrigger } from './components/ui/tabs.jsx'
 import {
   Dialog,
   DialogBody,
@@ -64,18 +68,79 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '.
 const ALL = '__all__'
 const PAGE_SIZE = 20
 
-const badgeVariant = tone => {
-  if (tone === 'success') return 'success'
-  if (tone === 'active') return 'active'
-  if (tone === 'destructive') return 'destructive'
-  if (tone === 'muted') return 'outline'
-  return 'secondary'
+// ---- Coding-like presentation ---------------------------------------------
+
+/** Colored type glyph shown before the title. */
+function TypeIcon({ itemType }) {
+  const spec = {
+    10: { Icon: Lightbulb, color: 'var(--kjb-blue)' },
+    20: { Icon: SquareCheck, color: 'var(--kjb-green)' },
+    30: { Icon: Bug, color: 'var(--kjb-red)' },
+    40: { Icon: Layers, color: 'var(--kjb-orange)' },
+    50: { Icon: CornerDownRight, color: 'var(--color-muted-foreground)' },
+  }[String(itemType)] ?? { Icon: ClipboardList, color: 'var(--color-muted-foreground)' }
+  return <spec.Icon className="size-4 shrink-0" style={{ color: spec.color }} strokeWidth={1.8} />
 }
 
-/** One status badge. */
-function StatusBadge({ label, value }) {
+/** Priority chip: urgent red, high orange, medium/low gray. */
+function PriorityTag({ value, label }) {
   if (!label) return null
-  return <Badge variant={badgeVariant(statusTone(label, value))}>{label}</Badge>
+  const tone = String(value) === '1' ? 'red' : String(value) === '2' ? 'orange' : 'gray'
+  return <span className={cn('kjb-tag', `kjb-tag-${tone}`)}>{label}</span>
+}
+
+/** Status chip: not-started blue, in-progress purple, done green, closed gray. */
+function StatusTag({ label, value, category }) {
+  if (!label) return null
+  const closed = ['16', '24', '36', '44', '53'].includes(String(value))
+  const tone = closed
+    ? 'gray'
+    : String(category) === '30'
+      ? 'green'
+      : String(category) === '20'
+        ? 'purple'
+        : String(category) === '10'
+          ? 'blue'
+          : /已完成|已通过|已修复/.test(label)
+            ? 'green'
+            : /进行中|开发中|测试中|评审中|修复中/.test(label)
+              ? 'purple'
+              : /已关闭|已拒绝|已取消/.test(label)
+                ? 'gray'
+                : 'blue'
+  return <span className={cn('kjb-tag', `kjb-tag-${tone}`)}>{label}</span>
+}
+
+/** Deterministic avatar tint, like the Coding assignee bubbles. */
+const AVATAR_COLORS = ['#f59e0b', '#2f6feb', '#7a5af8', '#12b76a', '#e05a00', '#0ea5e9', '#ec4899']
+function Avatar({ name }) {
+  if (!name) return null
+  let hash = 0
+  for (const char of String(name)) hash = (hash * 31 + char.codePointAt(0)) % 997
+  return (
+    <span className="kjb-avatar" style={{ background: AVATAR_COLORS[hash % AVATAR_COLORS.length] }}>
+      {String(name).slice(0, 1)}
+    </span>
+  )
+}
+
+/** `2026/11/14 17:30` — the list timestamp format. */
+function formatDateTime(value) {
+  if (typeof value !== 'string' || value === '') return ''
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return value
+  const pad = input => String(input).padStart(2, '0')
+  return `${date.getFullYear()}/${pad(date.getMonth() + 1)}/${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`
+}
+
+/** Due date as a red badge, matching the issue list. */
+function DueBadge({ value }) {
+  if (!value) return null
+  const date = new Date(value)
+  const text = Number.isNaN(date.getTime())
+    ? value
+    : `${date.getFullYear()}年${date.getMonth() + 1}月${date.getDate()}日截止`
+  return <span className="kjb-due" data-overdue={date.getTime() < Date.now() ? 'true' : 'false'}>{text}</span>
 }
 
 /** Debounce a value; used by the search box. */
@@ -88,14 +153,33 @@ function useDebounced(value, delay = 250) {
   return debounced
 }
 
-/** The management page. */
+/** Filter chip: label + current value, styled like the Coding filter row. */
+function FilterChip({ label, value, allValue, onChange, disabled = false, children }) {
+  return (
+    <Select value={value === '' ? ALL : value} onValueChange={next => onChange(next === ALL ? '' : next)} disabled={disabled}>
+      <SelectTrigger
+        className="h-7 w-auto gap-1 rounded border-0 bg-[var(--kjb-chip)] px-2 text-[13px] shadow-none focus-visible:ring-1"
+        aria-label={label}
+      >
+        <span className="text-[var(--color-muted-foreground)]">{label}</span>
+        <SelectValue placeholder={allValue} />
+        <ChevronDown className="size-3 text-[var(--color-muted-foreground)]" />
+      </SelectTrigger>
+      <SelectContent>
+        <SelectItem value={ALL}>{allValue}</SelectItem>
+        {children}
+      </SelectContent>
+    </Select>
+  )
+}
+
+/** The management page, styled after the Coding.net issue list. */
 export function KjbApp({ env }) {
   const { t, ctx } = env
   const [tab, setTab] = React.useState('work-item')
   const [query, setQuery] = React.useState('')
-  const [type, setType] = React.useState('10')
+  const [type, setType] = React.useState('')
   const [status, setStatus] = React.useState('')
-  const [priority, setPriority] = React.useState('')
   const [category, setCategory] = React.useState('')
   const [page, setPage] = React.useState(1)
   const [reload, setReload] = React.useState(0)
@@ -111,9 +195,7 @@ export function KjbApp({ env }) {
   const [toast, setToast] = React.useState(undefined)
 
   const keyword = useDebounced(query)
-  const notify = React.useCallback((text, kind = 'ok') => {
-    setToast({ text, kind })
-  }, [])
+  const notify = React.useCallback((text, kind = 'ok') => setToast({ text, kind }), [])
 
   React.useEffect(() => {
     if (toast === undefined) return undefined
@@ -123,7 +205,7 @@ export function KjbApp({ env }) {
 
   React.useEffect(() => {
     setPage(1)
-  }, [tab, keyword, status, priority, type, category])
+  }, [tab, keyword, status, type, category])
 
   const refreshStatus = React.useCallback(async () => {
     try {
@@ -142,10 +224,7 @@ export function KjbApp({ env }) {
       if (cancelled || info === undefined || info.configured !== true) return
       try {
         const dict = await api('/meta')
-        if (cancelled) return
-        setMeta(dict)
-        const types = dict.itemTypes ?? []
-        if (types.length > 0 && !types.some(row => String(row.value) === '10')) setType(String(types[0].value))
+        if (!cancelled) setMeta(dict)
       } catch {
         /* dictionaries are optional: the table still lists records */
       }
@@ -166,8 +245,7 @@ export function KjbApp({ env }) {
       pageSize: PAGE_SIZE,
       keyword: keyword.trim() === '' ? undefined : keyword.trim(),
       itemType: tab === 'work-item' && type !== '' ? type : undefined,
-      status: tab === 'work-item' && type !== '' && status !== '' ? status : undefined,
-      priority: tab === 'work-item' && type !== '' && priority !== '' ? priority : undefined,
+      status: tab === 'work-item' && status !== '' ? status : undefined,
       categoryId: tab === 'document' && category !== '' ? category : undefined,
     }
     api(`/items/${tab}`, { query: params })
@@ -182,7 +260,7 @@ export function KjbApp({ env }) {
     return () => {
       cancelled = true
     }
-  }, [configured, tab, keyword, status, priority, type, category, page, reload, t])
+  }, [configured, tab, keyword, status, type, category, page, reload, t])
 
   React.useEffect(() => {
     if (tab !== 'document') return
@@ -198,17 +276,17 @@ export function KjbApp({ env }) {
   }, [tab, list.items, seenCategories])
 
   const typeRow = meta.itemTypes.find(row => String(row.value) === type)
-  const statusOptions = typeRow?.statuses ?? []
+  const statusOptions = type === '' ? meta.statuses : (typeRow?.statuses ?? meta.statuses)
   const categories = meta.categories.length > 0 ? meta.categories : seenCategories
   const totalPages = Math.max(1, Math.ceil(list.total / PAGE_SIZE))
+  const activeFilters = [status, type, category].filter(value => value !== '').length
 
   const openRecord = React.useCallback(async row => {
     setDetailOpen(true)
     setDetailLoading(true)
     setDetail({ kind: row.kind, id: row.id, title: row.title })
     try {
-      const data = await api(`/items/${row.kind}/${encodeURIComponent(row.id)}`)
-      setDetail(data)
+      setDetail(await api(`/items/${row.kind}/${encodeURIComponent(row.id)}`))
     } catch (error) {
       notify(describeFailure(error, t), 'error')
       setDetailOpen(false)
@@ -269,209 +347,225 @@ export function KjbApp({ env }) {
     setReload(value => value + 1)
   }, [notify, refreshStatus, t])
 
-  const columns = tab === 'work-item'
-    ? [
-      { key: 'code', label: t('colCode'), className: 'w-[110px]' },
-      { key: 'title', label: t('colTitle') },
-      { key: 'type', label: t('colType'), className: 'w-[90px]' },
-      { key: 'status', label: t('colStatus'), className: 'w-[100px]' },
-      { key: 'priority', label: t('colPriority'), className: 'w-[80px]' },
-      { key: 'owner', label: t('colOwner'), className: 'w-[100px]' },
-      { key: 'updated', label: t('colUpdated'), className: 'w-[120px]' },
-    ]
-    : [
-      { key: 'code', label: t('colCode'), className: 'w-[70px]' },
-      { key: 'title', label: t('colTitle') },
-      { key: 'category', label: t('colCategory'), className: 'w-[120px]' },
-      { key: 'status', label: t('colStatus'), className: 'w-[100px]' },
-      { key: 'updated', label: t('colUpdated'), className: 'w-[120px]' },
-    ]
+  const rows = list.items
 
   return (
     <div className="kjb-root">
-      <header className="flex flex-wrap items-center gap-3 px-6 pt-5 pb-3">
-        <div className="flex min-w-0 flex-col">
-          <h1 className="truncate text-base font-semibold leading-6">{t('panel')}</h1>
-          <p className="truncate text-xs text-muted-foreground">
-            {configured
-              ? `${statusInfo.baseUrl || t('notConfigured')}${statusInfo.version ? ` · v${statusInfo.version}` : ''}`
-              : t('notConfigured')}
-          </p>
-        </div>
-        <div className="ml-auto flex items-center gap-1.5">
+      {/* Top navigation: white bar, underline tabs, dark primary action. */}
+      <div className="flex items-center gap-6 border-b border-border bg-card px-6">
+        <nav className="flex items-center gap-5">
+          {[['work-item', t('tabWorkItems')], ['document', t('tabDocuments')]].map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              className="kjb-nav-tab"
+              data-active={tab === key ? 'true' : 'false'}
+              onClick={() => setTab(key)}
+            >
+              {label}
+            </button>
+          ))}
+        </nav>
+        <div className="ml-auto flex items-center gap-2">
+          <span className="mr-1 hidden text-xs text-[var(--color-muted-foreground)] sm:inline">
+            {configured ? (statusInfo.baseUrl || '') : t('notConfigured')}
+          </span>
           <Button variant="ghost" size="icon" title={t('refresh')} aria-label={t('refresh')} onClick={() => setReload(value => value + 1)}>
             <RefreshCw />
           </Button>
           <Button variant="ghost" size="icon" title={t('settingsTitle')} aria-label={t('settingsTitle')} onClick={() => setDialog({ mode: 'settings' })}>
             <Settings2 />
           </Button>
-          <Button disabled={!configured} onClick={() => setDialog({ mode: 'create' })}>
+          <Button className="h-8 gap-1 px-3" disabled={!configured} onClick={() => setDialog({ mode: 'create' })}>
             <Plus />
             {t('create')}
+            <ChevronDown className="size-3.5 opacity-60" />
           </Button>
         </div>
-      </header>
+      </div>
 
-      <div className="flex flex-wrap items-center gap-2 px-6 pb-3">
-        <Tabs value={tab} onValueChange={value => setTab(value)}>
-          <TabsList>
-            <TabsTrigger value="work-item">{t('tabWorkItems')}</TabsTrigger>
-            <TabsTrigger value="document">{t('tabDocuments')}</TabsTrigger>
-          </TabsList>
-        </Tabs>
-
-        <div className="relative min-w-[180px] max-w-[320px] flex-1">
-          <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={query}
-            onChange={event => setQuery(event.target.value)}
-            placeholder={t('searchPlaceholder')}
-            aria-label={t('searchPlaceholder')}
-            className="pl-8"
-          />
+      {/* Sub header: view title on the left, search on the right. */}
+      <div className="flex items-center gap-3 bg-card px-6 pt-4">
+        <h1 className="text-base font-semibold leading-6">
+          {tab === 'work-item' ? t('scopeAllOpen') : t('scopeAllDocuments')}
+        </h1>
+        <ChevronDown className="size-4 text-[var(--color-muted-foreground)]" />
+        <div className="ml-auto w-[240px]">
+          <div className="relative">
+            <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-[var(--color-muted-foreground)]" />
+            <Input
+              value={query}
+              onChange={event => setQuery(event.target.value)}
+              placeholder={t('searchPlaceholder')}
+              aria-label={t('searchPlaceholder')}
+              className="h-8 rounded pl-8"
+            />
+          </div>
         </div>
+      </div>
 
+      {/* Filter chips. */}
+      <div className="flex flex-wrap items-center gap-2 bg-card px-6 py-3">
+        <span className="kjb-chip-btn" data-accent="true">
+          <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.2" aria-hidden="true">
+            <path d="M1.5 2.5h9M3 6h6M4.5 9.5h3" strokeLinecap="round" />
+          </svg>
+          {t('filterCount', { count: activeFilters })}
+        </span>
         {tab === 'work-item' ? (
           <>
-            <FilterSelect label={t('filterType')} value={type} onChange={setType} allLabel={t('filterTypeAll')}>
+            <FilterChip label={t('filterType')} value={type} allValue={t('filterTypeAll')} onChange={setType}>
               {meta.itemTypes.map(row => (
                 <SelectItem key={String(row.value)} value={String(row.value)}>{row.label}</SelectItem>
               ))}
-            </FilterSelect>
-            <FilterSelect
-              label={t('filterStatus')}
-              value={status}
-              onChange={setStatus}
-              allLabel={t('filterStatusAll')}
-              disabled={statusOptions.length === 0 || type === ''}
-            >
+            </FilterChip>
+            <FilterChip label={t('filterStatus')} value={status} allValue={t('filterStatusAll')} onChange={setStatus} disabled={statusOptions.length === 0}>
               {statusOptions.map(row => (
                 <SelectItem key={String(row.value)} value={String(row.value)}>{row.label}</SelectItem>
               ))}
-            </FilterSelect>
-            <FilterSelect label={t('filterPriority')} value={priority} onChange={setPriority} allLabel={t('filterPriorityAll')}>
-              {meta.priorities.map(row => (
-                <SelectItem key={String(row.value)} value={String(row.value)}>{row.label}</SelectItem>
-              ))}
-            </FilterSelect>
+            </FilterChip>
           </>
         ) : (
-          <FilterSelect
-            label={t('filterCategory')}
-            value={category}
-            onChange={setCategory}
-            allLabel={t('filterCategoryAll')}
-            disabled={categories.length === 0}
-          >
+          <FilterChip label={t('filterCategory')} value={category} allValue={t('filterCategoryAll')} onChange={setCategory} disabled={categories.length === 0}>
             {categories.map(row => (
               <SelectItem key={String(row.value)} value={String(row.value)}>{row.label}</SelectItem>
             ))}
-          </FilterSelect>
+          </FilterChip>
         )}
+        <span className="ml-auto text-xs text-[var(--color-muted-foreground)]">
+          {t('totalCount', { count: list.total })}
+        </span>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-auto px-6 pb-2">
-        {configured === false && statusInfo !== undefined ? (
-          <SetupCard t={t} statusInfo={statusInfo} onOpenSettings={() => setDialog({ mode: 'settings' })} />
-        ) : list.error !== undefined ? (
-          <div className="rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-destructive">
-            {list.error}
-          </div>
-        ) : list.loading && list.items.length === 0 ? (
-          <div className="flex flex-col gap-2 pt-2">
-            {Array.from({ length: 6 }, (_, index) => <Skeleton key={index} className="h-10 w-full" />)}
-          </div>
-        ) : list.items.length === 0 ? (
-          <div className="flex h-56 flex-col items-center justify-center gap-2 text-xs text-muted-foreground">
-            {tab === 'document' ? <FileText className="size-7" /> : <ClipboardList className="size-7" />}
-            <span>{keyword.trim() === '' ? t('emptyList') : t('emptySearch')}</span>
-          </div>
-        ) : (
-          <Table>
-            <TableHeader>
-              <TableRow className="hover:bg-transparent">
-                {columns.map(column => (
-                  <TableHead key={column.key} className={column.className}>{column.label}</TableHead>
-                ))}
-                <TableHead className="w-[64px] text-right">{t('colActions')}</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {list.items.map(row => (
-                <TableRow
-                  key={`${row.kind}:${row.id}`}
-                  className="cursor-pointer"
-                  data-selected={detail?.kind === row.kind && String(detail?.id) === String(row.id) ? 'true' : 'false'}
-                  onClick={() => void openRecord(row)}
-                >
-                  <TableCell className="font-mono text-[11px] text-muted-foreground">{row.code || row.id}</TableCell>
-                  <TableCell>
-                    <div className="flex flex-col">
-                      <span className="line-clamp-1 font-medium">{row.title}</span>
-                      {row.snippet ? (
-                        <span className="line-clamp-1 text-[11px] text-muted-foreground">{row.snippet}</span>
-                      ) : null}
-                    </div>
-                  </TableCell>
+      {/* Table surface. */}
+      <div className="mx-6 mb-0 flex min-h-0 flex-1 flex-col overflow-hidden rounded-t-lg border border-b-0 border-border bg-card">
+        <div className="min-h-0 flex-1 overflow-auto">
+          {configured === false && statusInfo !== undefined ? (
+            <SetupCard t={t} statusInfo={statusInfo} onOpenSettings={() => setDialog({ mode: 'settings' })} />
+          ) : list.error !== undefined ? (
+            <div className="m-4 rounded border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-destructive">{list.error}</div>
+          ) : list.loading && rows.length === 0 ? (
+            <div className="flex flex-col gap-2 p-4">
+              {Array.from({ length: 8 }, (_, index) => <Skeleton key={index} className="h-12 w-full" />)}
+            </div>
+          ) : rows.length === 0 ? (
+            <div className="flex h-56 flex-col items-center justify-center gap-2 text-xs text-[var(--color-muted-foreground)]">
+              {tab === 'document' ? <FileText className="size-7" /> : <ClipboardList className="size-7" />}
+              <span>{keyword.trim() === '' ? t('emptyList') : t('emptySearch')}</span>
+            </div>
+          ) : (
+            <Table>
+              <TableHeader className="sticky top-0 z-10 bg-card">
+                <TableRow className="hover:bg-transparent">
+                  <TableHead className="kjb-table-head h-9 w-[72px] pl-6">{t('colId')}</TableHead>
+                  <TableHead className="kjb-table-head h-9">{t('colTitle')}</TableHead>
                   {tab === 'work-item' ? (
                     <>
-                      <TableCell className="text-xs text-muted-foreground">{row.itemTypeLabel || ''}</TableCell>
-                      <TableCell><StatusBadge label={row.statusLabel} value={row.status} /></TableCell>
-                      <TableCell className="text-xs text-muted-foreground">{row.priorityLabel || ''}</TableCell>
-                      <TableCell className="text-xs text-muted-foreground">{row.owner || ''}</TableCell>
+                      <TableHead className="kjb-table-head h-9 w-[84px]">{t('colPriority')}</TableHead>
+                      <TableHead className="kjb-table-head h-9 w-[96px]">{t('colStatus')}</TableHead>
+                      <TableHead className="kjb-table-head h-9 w-[110px]">{t('colOwner')}</TableHead>
+                      <TableHead className="kjb-table-head hidden h-9 w-[110px] xl:table-cell">{t('colCreator')}</TableHead>
+                      <TableHead className="kjb-table-head hidden h-9 w-[110px] lg:table-cell">{t('colIteration')}</TableHead>
+                      <TableHead className="kjb-table-head hidden h-9 w-[150px] md:table-cell">{t('colDue')}</TableHead>
+                      <TableHead className="kjb-table-head hidden h-9 w-[140px] 2xl:table-cell">{t('colCreated')}</TableHead>
+                      <TableHead className="kjb-table-head h-9 w-[140px]">{t('colUpdated')}</TableHead>
                     </>
                   ) : (
                     <>
-                      <TableCell className="text-xs text-muted-foreground">{row.categoryName || ''}</TableCell>
-                      <TableCell><StatusBadge label={row.statusLabel} value={row.status} /></TableCell>
+                      <TableHead className="kjb-table-head h-9 w-[120px]">{t('colCategory')}</TableHead>
+                      <TableHead className="kjb-table-head h-9 w-[96px]">{t('colStatus')}</TableHead>
+                      <TableHead className="kjb-table-head hidden h-9 w-[110px] md:table-cell">{t('colCreator')}</TableHead>
+                      <TableHead className="kjb-table-head h-9 w-[140px]">{t('colUpdated')}</TableHead>
                     </>
                   )}
-                  <TableCell className="text-xs text-muted-foreground">{relativeTime(row.updatedAt)}</TableCell>
-                  <TableCell className="text-right">
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      title={t('quote')}
-                      aria-label={t('quote')}
-                      onClick={event => {
-                        event.stopPropagation()
-                        quote(row)
-                      }}
-                    >
-                      <Quote className="size-3.5" />
-                    </Button>
-                  </TableCell>
+                  <TableHead className="kjb-table-head h-9 w-[56px] pr-6 text-right">{t('colActions')}</TableHead>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        )}
-      </div>
-
-      <footer className="flex shrink-0 items-center gap-2 border-t border-border px-6 py-2 text-xs text-muted-foreground">
-        <span>{t('totalCount', { count: list.total })}</span>
-        <div className="ml-auto flex items-center gap-1">
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            disabled={page <= 1 || list.loading}
-            aria-label={t('prev')}
-            onClick={() => setPage(value => Math.max(1, value - 1))}
-          >
-            <ChevronLeft className="size-3.5" />
-          </Button>
-          <span>{t('pageOf', { page: list.pageNum ?? page, total: totalPages })}</span>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            disabled={page >= totalPages || list.loading}
-            aria-label={t('next')}
-            onClick={() => setPage(value => Math.min(totalPages, value + 1))}
-          >
-            <ChevronRight className="size-3.5" />
-          </Button>
+              </TableHeader>
+              <TableBody>
+                {rows.map(row => (
+                  <TableRow
+                    key={`${row.kind}:${row.id}`}
+                    className="kjb-table-row cursor-pointer"
+                    data-selected={detail?.kind === row.kind && String(detail?.id) === String(row.id) ? 'true' : 'false'}
+                    onClick={() => void openRecord(row)}
+                  >
+                    <TableCell className="kjb-id pl-6">#{row.id}</TableCell>
+                    <TableCell>
+                      <div className="flex min-w-0 items-center gap-2">
+                        <TypeIcon itemType={row.itemType} />
+                        <span className="truncate text-[14px] font-medium">{row.title}</span>
+                        {row.code ? <span className="kjb-tag kjb-tag-gray shrink-0">{row.code}</span> : null}
+                      </div>
+                    </TableCell>
+                    {tab === 'work-item' ? (
+                      <>
+                        <TableCell><PriorityTag value={row.priority} label={row.priorityLabel} /></TableCell>
+                        <TableCell><StatusTag label={row.statusLabel} value={row.status} category={row.statusCategory} /></TableCell>
+                        <TableCell>
+                          {row.owner
+                            ? <span className="flex items-center gap-1.5 text-[13px]"><Avatar name={row.owner} />{row.owner}</span>
+                            : <span className="text-xs text-[var(--color-muted-foreground)]">—</span>}
+                        </TableCell>
+                        <TableCell className="hidden xl:table-cell">
+                          {row.creator
+                            ? <span className="flex items-center gap-1.5 text-[13px]"><Avatar name={row.creator} />{row.creator}</span>
+                            : <span className="text-xs text-[var(--color-muted-foreground)]">—</span>}
+                        </TableCell>
+                        <TableCell className="hidden lg:table-cell text-[13px] text-[var(--color-muted-foreground)]">
+                          {row.iteration || '—'}
+                        </TableCell>
+                        <TableCell className="hidden md:table-cell">
+                          {row.dueDate ? <DueBadge value={row.dueDate} /> : null}
+                        </TableCell>
+                        <TableCell className="kjb-time hidden 2xl:table-cell">{formatDateTime(row.createdAt)}</TableCell>
+                        <TableCell className="kjb-time">{formatDateTime(row.updatedAt) || relativeTime(row.updatedAt)}</TableCell>
+                      </>
+                    ) : (
+                      <>
+                        <TableCell className="text-[13px] text-[var(--color-muted-foreground)]">{row.categoryName || '—'}</TableCell>
+                        <TableCell><StatusTag label={row.statusLabel} value={row.status} category={row.statusCategory} /></TableCell>
+                        <TableCell className="hidden md:table-cell">
+                          {row.creator
+                            ? <span className="flex items-center gap-1.5 text-[13px]"><Avatar name={row.creator} />{row.creator}</span>
+                            : <span className="text-xs text-[var(--color-muted-foreground)]">—</span>}
+                        </TableCell>
+                        <TableCell className="kjb-time">{formatDateTime(row.updatedAt) || relativeTime(row.updatedAt)}</TableCell>
+                      </>
+                    )}
+                    <TableCell className="pr-6 text-right">
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        title={t('quote')}
+                        aria-label={t('quote')}
+                        onClick={event => {
+                          event.stopPropagation()
+                          quote(row)
+                        }}
+                      >
+                        <Quote className="size-3.5" />
+                      </Button>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
         </div>
-      </footer>
+
+        <footer className="flex shrink-0 items-center gap-2 border-t border-border px-6 py-2 text-xs text-[var(--color-muted-foreground)]">
+          <span>{t('totalCount', { count: list.total })}</span>
+          <div className="ml-auto flex items-center gap-1">
+            <Button variant="ghost" size="icon-sm" disabled={page <= 1 || list.loading} aria-label={t('prev')} onClick={() => setPage(value => Math.max(1, value - 1))}>
+              <ChevronLeft className="size-3.5" />
+            </Button>
+            <span>{t('pageOf', { page: list.pageNum ?? page, total: totalPages })}</span>
+            <Button variant="ghost" size="icon-sm" disabled={page >= totalPages || list.loading} aria-label={t('next')} onClick={() => setPage(value => Math.min(totalPages, value + 1))}>
+              <ChevronRight className="size-3.5" />
+            </Button>
+          </div>
+        </footer>
+      </div>
 
       <Sheet open={detailOpen} onOpenChange={setDetailOpen}>
         <SheetContent>
@@ -509,20 +603,13 @@ export function KjbApp({ env }) {
       ) : null}
 
       {dialog?.mode === 'settings' ? (
-        <SettingsDialog
-          status={statusInfo ?? {}}
-          t={t}
-          onClose={() => setDialog(undefined)}
-          onSave={saveSettings}
-        />
+        <SettingsDialog status={statusInfo ?? {}} t={t} onClose={() => setDialog(undefined)} onSave={saveSettings} />
       ) : null}
 
       <AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>
         <AlertDialogContent>
           <AlertDialogTitle>{t('delete')}</AlertDialogTitle>
-          <AlertDialogDescription>
-            {t('confirmDelete', { title: detail?.item?.title ?? '' })}
-          </AlertDialogDescription>
+          <AlertDialogDescription>{t('confirmDelete', { title: detail?.item?.title ?? '' })}</AlertDialogDescription>
           <div className="mt-2 flex justify-end gap-2">
             <AlertDialogCancel>{t('cancel')}</AlertDialogCancel>
             <AlertDialogAction className="bg-destructive text-white hover:bg-destructive/90" onClick={() => void removeRecord()}>
@@ -549,25 +636,6 @@ export function KjbApp({ env }) {
   )
 }
 
-/** A labelled filter select with an "all" row. */
-function FilterSelect({ label, value, onChange, allLabel, disabled = false, children }) {
-  return (
-    <Select
-      value={value === '' ? ALL : value}
-      onValueChange={next => onChange(next === ALL ? '' : next)}
-      disabled={disabled}
-    >
-      <SelectTrigger className="w-[130px]" aria-label={label}>
-        <SelectValue placeholder={label} />
-      </SelectTrigger>
-      <SelectContent>
-        <SelectItem value={ALL}>{allLabel}</SelectItem>
-        {children}
-      </SelectContent>
-    </Select>
-  )
-}
-
 /** Read-only record view inside the drawer. */
 function RecordDetail({ record, t, onQuote, onEdit, onDelete }) {
   const item = record.item
@@ -580,52 +648,46 @@ function RecordDetail({ record, t, onQuote, onEdit, onDelete }) {
     [t('fieldPriority'), item.priorityLabel],
     [t('fieldIteration'), item.iteration],
     [t('fieldDue'), item.dueDate],
-    [t('fieldCreated'), item.createdAt ? relativeTime(item.createdAt) : ''],
-    [t('fieldUpdated'), item.updatedAt ? relativeTime(item.updatedAt) : ''],
+    [t('fieldCreated'), item.createdAt ? formatDateTime(item.createdAt) : ''],
+    [t('fieldUpdated'), item.updatedAt ? formatDateTime(item.updatedAt) : ''],
   ].filter(([, value]) => value !== undefined && value !== null && value !== '')
 
   return (
     <>
       <SheetHeader>
-        <SheetTitle>{item.title}</SheetTitle>
+        <div className="flex items-center gap-2 pr-6">
+          <TypeIcon itemType={item.itemType} />
+          <SheetTitle>{item.title}</SheetTitle>
+        </div>
         <SheetDescription className="flex flex-wrap items-center gap-2">
-          {item.code ? <span className="font-mono text-[11px]">{item.code}</span> : null}
-          <StatusBadge label={item.statusLabel} value={item.status} />
-          {item.priorityLabel ? <Badge variant="secondary">{t('priority')}: {item.priorityLabel}</Badge> : null}
-          <span className="font-mono text-[11px] text-muted-foreground">{record.ref}</span>
+          <span className="kjb-id">#{item.id}</span>
+          {item.code ? <span className="kjb-tag kjb-tag-gray">{item.code}</span> : null}
+          <StatusTag label={item.statusLabel} value={item.status} category={item.statusCategory} />
+          <PriorityTag value={item.priority} label={item.priorityLabel} />
         </SheetDescription>
       </SheetHeader>
       <SheetBody>
         <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-xs">
           {metaRows.map(([label, value]) => (
             <div key={label} className="flex min-w-0 flex-col">
-              <dt className="text-muted-foreground">{label}</dt>
+              <dt className="text-[var(--color-muted-foreground)]">{label}</dt>
               <dd className="truncate">{value}</dd>
             </div>
           ))}
         </dl>
-        <div className="rounded-md border border-border bg-background px-3 py-3">
+        <div className="rounded border border-border bg-background px-3 py-3">
           {body ? (
             <pre className="whitespace-pre-wrap break-words font-sans text-[13px] leading-6">{body}</pre>
           ) : (
-            <p className="text-xs text-muted-foreground">{t('noBody')}</p>
+            <p className="text-xs text-[var(--color-muted-foreground)]">{t('noBody')}</p>
           )}
         </div>
       </SheetBody>
       <SheetFooter>
-        <Button onClick={onQuote}>
-          <Quote />
-          {t('quote')}
-        </Button>
-        <Button variant="outline" onClick={onEdit}>
-          <Pencil />
-          {t('edit')}
-        </Button>
+        <Button onClick={onQuote}><Quote />{t('quote')}</Button>
+        <Button variant="outline" onClick={onEdit}><Pencil />{t('edit')}</Button>
         <div className="ml-auto">
-          <Button variant="destructive" onClick={onDelete}>
-            <Trash2 />
-            {t('delete')}
-          </Button>
+          <Button variant="destructive" onClick={onDelete}><Trash2 />{t('delete')}</Button>
         </div>
       </SheetFooter>
     </>
@@ -651,17 +713,11 @@ function RecordDialog({ mode, kind, record, meta, categories, defaultItemType, t
   const [error, setError] = React.useState(undefined)
 
   const typeRow = meta.itemTypes.find(row => String(row.value) === itemType)
-  const statusOptions = typeRow?.statuses ?? []
+  const statusOptions = typeRow?.statuses ?? meta.statuses ?? []
 
   const submit = async () => {
-    if (title.trim() === '') {
-      setError(t('fieldRequired'))
-      return
-    }
-    if (isDocument && categoryId.trim() === '') {
-      setError(t('fieldCategoryRequired'))
-      return
-    }
+    if (title.trim() === '') return setError(t('fieldRequired'))
+    if (isDocument && categoryId.trim() === '') return setError(t('fieldCategoryRequired'))
     setBusy(true)
     setError(undefined)
     const values = { title: title.trim() }
@@ -697,7 +753,7 @@ function RecordDialog({ mode, kind, record, meta, categories, defaultItemType, t
         </DialogHeader>
         <DialogBody>
           {error === undefined ? null : (
-            <div className="rounded-md border border-destructive/30 bg-destructive/5 px-2.5 py-2 text-xs text-destructive">{error}</div>
+            <div className="rounded border border-destructive/30 bg-destructive/5 px-2.5 py-2 text-xs text-destructive">{error}</div>
           )}
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="kjb-title">{t('fieldTitle')}</Label>
@@ -709,13 +765,7 @@ function RecordDialog({ mode, kind, record, meta, categories, defaultItemType, t
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="kjb-category">{t('fieldCategory')}</Label>
                 {categories.length === 0 ? (
-                  <Input
-                    id="kjb-category"
-                    value={categoryId}
-                    inputMode="numeric"
-                    placeholder={t('fieldCategoryManual')}
-                    onChange={event => setCategoryId(event.target.value)}
-                  />
+                  <Input id="kjb-category" value={categoryId} inputMode="numeric" placeholder={t('fieldCategoryManual')} onChange={event => setCategoryId(event.target.value)} />
                 ) : (
                   <Select value={categoryId} onValueChange={setCategoryId}>
                     <SelectTrigger id="kjb-category"><SelectValue placeholder={t('fieldCategory')} /></SelectTrigger>
@@ -726,7 +776,7 @@ function RecordDialog({ mode, kind, record, meta, categories, defaultItemType, t
                     </SelectContent>
                   </Select>
                 )}
-                {categories.length === 0 ? <p className="text-[11px] text-muted-foreground">{t('fieldCategoryEmpty')}</p> : null}
+                {categories.length === 0 ? <p className="text-[11px] text-[var(--color-muted-foreground)]">{t('fieldCategoryEmpty')}</p> : null}
               </div>
               <div className="flex min-h-48 flex-1 flex-col gap-1.5">
                 <Label htmlFor="kjb-content">{t('fieldContent')}</Label>
@@ -737,13 +787,13 @@ function RecordDialog({ mode, kind, record, meta, categories, defaultItemType, t
                   className="min-h-56 flex-1 font-mono text-xs leading-5"
                   placeholder={'# 背景\n\n## 目标\n\n## 方案\n\n## 验收'}
                 />
-                <p className="text-[11px] text-muted-foreground">{t('fieldContentHint')}</p>
+                <p className="text-[11px] text-[var(--color-muted-foreground)]">{t('fieldContentHint')}</p>
               </div>
               {mode === 'edit' ? (
                 <div className="flex flex-col gap-1.5">
                   <Label htmlFor="kjb-note">{t('fieldChangeNote')}</Label>
                   <Input id="kjb-note" value={changeNote} onChange={event => setChangeNote(event.target.value)} />
-                  <p className="text-[11px] text-muted-foreground">{t('fieldChangeNoteHint')}</p>
+                  <p className="text-[11px] text-[var(--color-muted-foreground)]">{t('fieldChangeNoteHint')}</p>
                 </div>
               ) : null}
             </>
@@ -867,18 +917,18 @@ function SettingsDialog({ status, t, onClose, onSave }) {
         </DialogHeader>
         <DialogBody>
           {error === undefined ? null : (
-            <div className="rounded-md border border-destructive/30 bg-destructive/5 px-2.5 py-2 text-xs text-destructive">{error}</div>
+            <div className="rounded border border-destructive/30 bg-destructive/5 px-2.5 py-2 text-xs text-destructive">{error}</div>
           )}
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="kjb-base">{t('fieldBaseUrl')}</Label>
             <Input id="kjb-base" value={baseUrl} placeholder="https://kjb.example.com" onChange={event => setBaseUrl(event.target.value)} />
-            <p className="text-[11px] text-muted-foreground">{t('fieldBaseUrlHint')}</p>
+            <p className="text-[11px] text-[var(--color-muted-foreground)]">{t('fieldBaseUrlHint')}</p>
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="kjb-keyenv">{t('fieldKeyEnv')}</Label>
               <Input id="kjb-keyenv" value={apiKeyEnv} onChange={event => setApiKeyEnv(event.target.value)} />
-              <p className="text-[11px] text-muted-foreground">{t('fieldKeyEnvHint')}</p>
+              <p className="text-[11px] text-[var(--color-muted-foreground)]">{t('fieldKeyEnvHint')}</p>
             </div>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="kjb-timeout">{t('fieldTimeout')}</Label>
@@ -895,22 +945,22 @@ function SettingsDialog({ status, t, onClose, onSave }) {
               placeholder={status.apiKeyConfigured ? '••••••••（留空表示不修改）' : 'kjb_...'}
               onChange={event => setApiKey(event.target.value)}
             />
-            <p className="text-[11px] text-muted-foreground">
+            <p className="text-[11px] text-[var(--color-muted-foreground)]">
               {status.apiKeyConfigured
                 ? `${t('keyConfigured')}${status.apiKeyMasked ? ` · ${status.apiKeyMasked}` : ''}`
                 : t('keyMissing')}
             </p>
           </div>
           {status.apiKeyConfigured ? (
-            <label className="flex items-center gap-2 text-xs text-muted-foreground">
+            <label className="flex items-center gap-2 text-xs text-[var(--color-muted-foreground)]">
               <Checkbox checked={clearKey} onCheckedChange={value => setClearKey(value === true)} />
               {t('clearKey')}
             </label>
           ) : null}
-          <p className="text-[11px] text-muted-foreground">{t('settingsSecretHint')}</p>
+          <p className="text-[11px] text-[var(--color-muted-foreground)]">{t('settingsSecretHint')}</p>
 
           {test === undefined ? null : (
-            <div className="flex flex-col gap-1.5 rounded-md border border-border bg-background px-3 py-2.5 text-xs">
+            <div className="flex flex-col gap-1.5 rounded border border-border bg-background px-3 py-2.5 text-xs">
               {test.error === undefined ? null : <span className="text-destructive">{test.error}</span>}
               {[['meta', t('testMeta')], ['workItems', t('testWorkItems')], ['documents', t('testDocuments')]].map(([key, label]) => {
                 const entry = test[key]
@@ -918,14 +968,14 @@ function SettingsDialog({ status, t, onClose, onSave }) {
                 return (
                   <div key={key} className="flex items-center gap-2">
                     {entry.ok ? <CheckCircle2 className="size-3.5 text-success" /> : <XCircle className="size-3.5 text-destructive" />}
-                    <span className="text-muted-foreground">{label}</span>
-                    <span className="truncate text-muted-foreground/80">
+                    <span className="text-[var(--color-muted-foreground)]">{label}</span>
+                    <span className="truncate text-[var(--color-muted-foreground)]/80">
                       {entry.ok ? `${entry.latencyMs} ms` : `${entry.status ?? ''} ${entry.message ?? ''}`.trim()}
                     </span>
                   </div>
                 )
               })}
-              <span className="text-[11px] text-muted-foreground">{t('testHint')}</span>
+              <span className="text-[11px] text-[var(--color-muted-foreground)]">{t('testHint')}</span>
             </div>
           )}
         </DialogBody>
@@ -950,13 +1000,13 @@ function SettingsDialog({ status, t, onClose, onSave }) {
 /** First-run guidance shown before a server is configured. */
 function SetupCard({ t, statusInfo, onOpenSettings }) {
   return (
-    <div className="mx-auto mt-10 flex max-w-[520px] flex-col items-start gap-3 rounded-lg border border-border bg-background p-6">
+    <div className="mx-auto mt-10 flex max-w-[520px] flex-col items-start gap-3 rounded-lg border border-border bg-card p-6">
       <div className="flex items-center gap-2">
-        <Settings2 className="size-4 text-muted-foreground" />
+        <Settings2 className="size-4 text-[var(--color-muted-foreground)]" />
         <h2 className="text-sm font-semibold">{t('setupTitle')}</h2>
       </div>
-      <p className="text-xs leading-5 text-muted-foreground">{t('setupBody')}</p>
-      <p className="text-xs leading-5 text-muted-foreground">{t('setupKeyHint')}</p>
+      <p className="text-xs leading-5 text-[var(--color-muted-foreground)]">{t('setupBody')}</p>
+      <p className="text-xs leading-5 text-[var(--color-muted-foreground)]">{t('setupKeyHint')}</p>
       {statusInfo?.error ? <p className="text-xs text-destructive">{statusInfo.error}</p> : null}
       <Button onClick={onOpenSettings}>{t('settingsTitle')}</Button>
     </div>

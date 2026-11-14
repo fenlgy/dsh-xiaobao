@@ -4,52 +4,89 @@
 @source "./**/*.{jsx,js}";
 
 /*
- * The plugin renders inside the Harness, so every color comes from the host's
- * `--dsw-alias-*` tokens and follows light/dark automatically. Custom
- * properties are scoped to the plugin roots (`.kjb-root` for the page,
- * `.kjb-portal` for portaled dialog/select content) so nothing leaks into the
- * surrounding application.
+ * Coding.net-like issue list: light neutral page, white surface, hairline
+ * borders, tinted status/priority chips, compact typography. Colors are scoped
+ * to `.kjb-root` (page) and `.kjb-portal` (dialog/select content) so the host
+ * application is untouched; a dark counterpart follows the host theme flag.
  */
 @theme inline {
   --color-background: var(--kjb-bg);
   --color-foreground: var(--kjb-fg);
-  --color-card: var(--kjb-bg);
+  --color-card: var(--kjb-surface);
   --color-card-foreground: var(--kjb-fg);
   --color-popover: var(--kjb-popover);
   --color-popover-foreground: var(--kjb-fg);
   --color-primary: var(--kjb-primary);
   --color-primary-foreground: var(--kjb-primary-fg);
-  --color-secondary: var(--kjb-muted);
+  --color-secondary: var(--kjb-chip);
   --color-secondary-foreground: var(--kjb-fg);
-  --color-muted: var(--kjb-muted);
+  --color-muted: var(--kjb-chip);
   --color-muted-foreground: var(--kjb-muted-fg);
-  --color-accent: var(--kjb-accent);
+  --color-accent: var(--kjb-hover);
   --color-accent-foreground: var(--kjb-fg);
-  --color-destructive: var(--kjb-destructive);
-  --color-success: var(--kjb-success);
+  --color-destructive: #d92d20;
+  --color-success: #12b76a;
   --color-border: var(--kjb-border);
   --color-input: var(--kjb-border);
-  --color-ring: var(--kjb-ring);
-  --radius-sm: 6px;
-  --radius-md: 8px;
+  --color-ring: #2f6feb;
+  --radius-sm: 4px;
+  --radius-md: 6px;
   --radius-lg: 10px;
-  --font-sans: var(--dsw-font-family, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif);
+  --font-sans: var(--dsw-font-family, ui-sans-serif, system-ui, -apple-system, "Segoe UI", "PingFang SC", sans-serif);
 }
 
 .kjb-root,
 .kjb-portal {
-  --kjb-bg: var(--dsw-alias-bg-layer-1, #ffffff);
-  --kjb-fg: var(--dsw-alias-label-primary, #0f172a);
-  --kjb-muted: var(--dsw-alias-bg-layer-2, #f1f5f9);
-  --kjb-muted-fg: var(--dsw-alias-label-tertiary, #64748b);
-  --kjb-popover: var(--dsw-alias-bg-overlay, var(--dsw-alias-bg-layer-1, #ffffff));
-  --kjb-border: var(--dsw-alias-border-l2, #e2e8f0);
-  --kjb-primary: var(--dsw-alias-button-primary-fill, #0f172a);
-  --kjb-primary-fg: var(--dsw-alias-label-primary-foreground, #ffffff);
-  --kjb-accent: var(--dsw-alias-interactive-bg-hover, #f1f5f9);
-  --kjb-ring: var(--dsw-alias-state-business-primary, #0ea5e9);
-  --kjb-destructive: var(--dsw-alias-state-error-primary, #dc2626);
-  --kjb-success: var(--dsw-alias-state-success-primary, #16a34a);
+  --kjb-bg: #f5f6f8;
+  --kjb-surface: #ffffff;
+  --kjb-fg: #1f2328;
+  --kjb-muted-fg: #8a919f;
+  --kjb-faint: #a8afba;
+  --kjb-popover: #ffffff;
+  --kjb-border: #ecedef;
+  --kjb-strong-border: #e3e5e8;
+  --kjb-chip: #f2f3f5;
+  --kjb-hover: #f6f7f9;
+  --kjb-primary: #1f2328;
+  --kjb-primary-fg: #ffffff;
+  --kjb-blue: #2f6feb;
+  --kjb-blue-soft: #eaf1fe;
+  --kjb-purple: #7a5af8;
+  --kjb-purple-soft: #f1edfe;
+  --kjb-green: #12b76a;
+  --kjb-green-soft: #e7f8ef;
+  --kjb-orange: #e05a00;
+  --kjb-orange-soft: #fff1e8;
+  --kjb-red: #d92d20;
+  --kjb-red-soft: #fee4e2;
+}
+
+body[data-ds-dark-theme] .kjb-root,
+body[data-ds-dark-theme] .kjb-portal,
+body[data-theme="dark"] .kjb-root,
+body[data-theme="dark"] .kjb-portal {
+  --kjb-bg: #101114;
+  --kjb-surface: #17191d;
+  --kjb-fg: #e6e7ea;
+  --kjb-muted-fg: #8d939e;
+  --kjb-faint: #6f7580;
+  --kjb-popover: #1b1d22;
+  --kjb-border: #26292f;
+  --kjb-strong-border: #32363d;
+  --kjb-chip: #23262c;
+  --kjb-hover: #1e2126;
+  --kjb-primary: #e6e7ea;
+  --kjb-primary-fg: #16181d;
+  --kjb-blue: #6f9bff;
+  --kjb-blue-soft: #1b2740;
+  --kjb-purple: #a18bff;
+  --kjb-purple-soft: #262040;
+  --kjb-green: #4ad295;
+  --kjb-green-soft: #10291f;
+  --kjb-orange: #ff9a5a;
+  --kjb-orange-soft: #2e1d12;
+  --kjb-red: #ff7b72;
+  --kjb-red-soft: #331a1a;
 }
 
 /* Scoped preflight: Tailwind's global reset would restyle the host page. */
@@ -122,7 +159,133 @@
   }
 }
 
-/* Scrollbars follow the host surface rather than the page default. */
+/* ---- Coding-like primitives ------------------------------------------- */
+
+.kjb-nav-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  height: 44px;
+  padding: 0 2px;
+  font-size: 14px;
+  color: var(--color-muted-foreground);
+  white-space: nowrap;
+}
+
+.kjb-nav-tab[data-active="true"] {
+  color: var(--color-foreground);
+  font-weight: 500;
+}
+
+.kjb-nav-tab[data-active="true"]::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--kjb-blue);
+}
+
+.kjb-chip-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 4px;
+  background: var(--kjb-chip);
+  color: var(--color-foreground);
+  font-size: 13px;
+  white-space: nowrap;
+  transition: background-color 120ms ease;
+}
+
+.kjb-chip-btn:hover {
+  background: var(--kjb-hover);
+}
+
+.kjb-chip-btn[data-accent="true"] {
+  color: var(--kjb-blue);
+}
+
+.kjb-table-head {
+  background: var(--kjb-surface);
+  color: var(--color-muted-foreground);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.kjb-table-row {
+  height: 56px;
+  border-bottom: 1px solid var(--kjb-border);
+}
+
+.kjb-table-row:hover {
+  background: var(--kjb-hover);
+}
+
+.kjb-tag {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 3px;
+  font-size: 12px;
+  line-height: 20px;
+  white-space: nowrap;
+}
+
+.kjb-tag-blue { color: var(--kjb-blue); background: var(--kjb-blue-soft); }
+.kjb-tag-purple { color: var(--kjb-purple); background: var(--kjb-purple-soft); }
+.kjb-tag-green { color: var(--kjb-green); background: var(--kjb-green-soft); }
+.kjb-tag-orange { color: var(--kjb-orange); background: var(--kjb-orange-soft); }
+.kjb-tag-red { color: var(--kjb-red); background: var(--kjb-red-soft); }
+.kjb-tag-gray { color: var(--color-muted-foreground); background: var(--kjb-chip); }
+
+.kjb-due {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 3px;
+  font-size: 12px;
+  background: var(--kjb-red);
+  color: #ffffff;
+}
+
+.kjb-due[data-overdue="false"] {
+  background: transparent;
+  color: var(--color-muted-foreground);
+}
+
+.kjb-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  font-size: 10px;
+  font-weight: 600;
+  color: #ffffff;
+  flex: 0 0 auto;
+}
+
+.kjb-id {
+  font-size: 13px;
+  color: var(--color-muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+
+.kjb-time {
+  font-size: 12px;
+  color: var(--color-muted-foreground);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 .kjb-root *,
 .kjb-portal * {
   scrollbar-width: thin;
