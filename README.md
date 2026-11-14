@@ -114,30 +114,41 @@ Agent 会 `kjb_get` 两条记录 → 按已有文档结构起草 → `kjb_create
   或把 DSH 放在反向代理后面。
 - **权限**：KJB 侧的只读 key 会在写操作时得到 403，插件会原样提示，不会静默降级。
 
+## 技术栈
+
+- **Host**：纯 ESM（`index.js` + `lib/`），零运行时依赖，不 import `@deepseek-ai/*`。
+- **浏览器**：React 18 + **shadcn/ui**（Radix primitives + Tailwind v4）手写组件，
+  `esbuild` 打包成单文件 `dist/client.js`；页面渲染在独立的 React island 里，
+  颜色全部映射 DSH 的 `--dsw-alias-*` token，自动跟随深浅色。
+
 ## 开发
 
 ```bash
-node --test tests/*.test.mjs   # 97 个用例：传输层 / 容错解析 / 浏览器桥 / 工具 / 设置 / 插件装配 / 浏览器端 / 真实响应
-node scripts/mock-api/server.mjs  # 本地 mock API，含 400/401/403/404 路径
+npm install          # 只装打包期依赖（antd 不需要）
+npm run build        # Tailwind 编译 CSS → 内联 → esbuild 打包 dist/client.js
+npm test             # 98 个用例：传输层 / 容错解析 / 桥 / 工具 / 设置 / 装配 / 浏览器产物
+npm run mock         # 本地 mock API，含 400/401/403/404 路径
 ```
 
-插件没有构建步骤：Host 端是 ESM（`index.js` + `lib/`），浏览器端是一个自包含的
-`client.js`（`window.__ModuleLoader__.load`）。改完 Host 代码后重启该插件行；改完
-`client.js` 后刷新页面。
+`dist/client.js` 是**提交进仓库**的构建产物：同事从 GitHub 安装时无需 node/npm。
+改了 `src/client/**` 后重新 `npm run build`；Host 代码改动后重启插件行即可，
+浏览器产物会被 HMR 热替换。
 
 目录：
 
 ```text
 index.js              Host 插件：配置、凭据、工具、HTTP 桥、系统提示
-client.js             浏览器插件：管理页、@ 引用源、引用芯片、文案
-lib/api.js            KJB API 传输层（超时、错误映射、脱敏）
-lib/normalize.js      容错解析：字段拼写、字典、引用语法
-lib/bridge.js         浏览器 ↔ Host 的同源 JSON 桥
-lib/tools.js          Agent 工具定义
+lib/                  Host 实现：API 传输层 / 容错解析 / 桥 / 工具 / 设置
+src/client/index.jsx  浏览器入口：slot 注册、island 挂载、@ 引用源、引用芯片
+src/client/app.jsx    管理页（shadcn/ui 组件）
+src/client/components/ui/  shadcn 风格组件（button/input/select/dialog/sheet/table…）
+src/client/core.js    无框架核心：桥传输、mention 语法、格式化
+src/client/styles.css Tailwind + DSH 主题 token 映射
+scripts/build-client.mjs 构建脚本（Tailwind + esbuild）
+dist/client.js        构建产物（提交）
 locale/*.json         插件展示文案（标题 / 描述 / 详情）
 docs/API.md           API 契约与仍然待确认的字段
 docs/DETAIL.md        插件详情页
-scripts/mock-api/     本地 mock 服务（仅开发）
 tests/                node:test 用例
 ```
 

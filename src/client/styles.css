@@ -1,0 +1,130 @@
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+
+@source "./**/*.{jsx,js}";
+
+/*
+ * The plugin renders inside the Harness, so every color comes from the host's
+ * `--dsw-alias-*` tokens and follows light/dark automatically. Custom
+ * properties are scoped to the plugin roots (`.kjb-root` for the page,
+ * `.kjb-portal` for portaled dialog/select content) so nothing leaks into the
+ * surrounding application.
+ */
+@theme inline {
+  --color-background: var(--kjb-bg);
+  --color-foreground: var(--kjb-fg);
+  --color-card: var(--kjb-bg);
+  --color-card-foreground: var(--kjb-fg);
+  --color-popover: var(--kjb-popover);
+  --color-popover-foreground: var(--kjb-fg);
+  --color-primary: var(--kjb-primary);
+  --color-primary-foreground: var(--kjb-primary-fg);
+  --color-secondary: var(--kjb-muted);
+  --color-secondary-foreground: var(--kjb-fg);
+  --color-muted: var(--kjb-muted);
+  --color-muted-foreground: var(--kjb-muted-fg);
+  --color-accent: var(--kjb-accent);
+  --color-accent-foreground: var(--kjb-fg);
+  --color-destructive: var(--kjb-destructive);
+  --color-success: var(--kjb-success);
+  --color-border: var(--kjb-border);
+  --color-input: var(--kjb-border);
+  --color-ring: var(--kjb-ring);
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --font-sans: var(--dsw-font-family, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif);
+}
+
+.kjb-root,
+.kjb-portal {
+  --kjb-bg: var(--dsw-alias-bg-layer-1, #ffffff);
+  --kjb-fg: var(--dsw-alias-label-primary, #0f172a);
+  --kjb-muted: var(--dsw-alias-bg-layer-2, #f1f5f9);
+  --kjb-muted-fg: var(--dsw-alias-label-tertiary, #64748b);
+  --kjb-popover: var(--dsw-alias-bg-overlay, var(--dsw-alias-bg-layer-1, #ffffff));
+  --kjb-border: var(--dsw-alias-border-l2, #e2e8f0);
+  --kjb-primary: var(--dsw-alias-button-primary-fill, #0f172a);
+  --kjb-primary-fg: var(--dsw-alias-label-primary-foreground, #ffffff);
+  --kjb-accent: var(--dsw-alias-interactive-bg-hover, #f1f5f9);
+  --kjb-ring: var(--dsw-alias-state-business-primary, #0ea5e9);
+  --kjb-destructive: var(--dsw-alias-state-error-primary, #dc2626);
+  --kjb-success: var(--dsw-alias-state-success-primary, #16a34a);
+}
+
+/* Scoped preflight: Tailwind's global reset would restyle the host page. */
+@layer base {
+  .kjb-root,
+  .kjb-portal,
+  .kjb-root *,
+  .kjb-portal *,
+  .kjb-root *::before,
+  .kjb-portal *::before,
+  .kjb-root *::after,
+  .kjb-portal *::after {
+    box-sizing: border-box;
+    border-width: 0;
+    border-style: solid;
+    border-color: var(--color-border);
+  }
+
+  .kjb-root,
+  .kjb-portal {
+    font-family: var(--dsw-font-family, ui-sans-serif, system-ui, sans-serif);
+    font-size: 13px;
+    line-height: 20px;
+    color: var(--color-foreground);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .kjb-root {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+    background: var(--color-background);
+  }
+
+  .kjb-root h1,
+  .kjb-root h2,
+  .kjb-root h3,
+  .kjb-root p,
+  .kjb-portal h1,
+  .kjb-portal h2,
+  .kjb-portal h3,
+  .kjb-portal p {
+    margin: 0;
+  }
+
+  .kjb-root button,
+  .kjb-portal button,
+  .kjb-root input,
+  .kjb-portal input,
+  .kjb-root textarea,
+  .kjb-portal textarea {
+    font: inherit;
+    color: inherit;
+  }
+
+  .kjb-root button,
+  .kjb-portal button {
+    cursor: pointer;
+    background: none;
+  }
+
+  .kjb-root svg,
+  .kjb-portal svg {
+    display: block;
+  }
+
+  .kjb-root table {
+    border-collapse: collapse;
+  }
+}
+
+/* Scrollbars follow the host surface rather than the page default. */
+.kjb-root *,
+.kjb-portal * {
+  scrollbar-width: thin;
+  scrollbar-color: var(--dsw-alias-scrollbar-bg-l2, rgba(100, 116, 139, 0.35)) transparent;
+}

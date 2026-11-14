@@ -6,10 +6,12 @@
 *.key
 .credentials.yaml
 
-# Dependencies / build output
+# Dependencies and build scratch
 node_modules/
-dist/
+.build/
 coverage/
+dist/*
+!dist/client.js
 
 # Editor and OS noise
 .DS_Store
@@ -20,3 +22,6 @@ coverage/
 # Local scratch
 tmp/
 _tmp/
+
+# Generated at build time
+src/client/generated-styles.js
