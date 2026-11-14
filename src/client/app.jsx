@@ -331,6 +331,14 @@ export function KjbApp({ env }) {
     }
   }, [dialog, tab, detail, notify, t])
 
+  const patchRecord = React.useCallback(async fields => {
+    const record = detail
+    if (record === undefined) throw new Error('没有打开任何记录')
+    const data = await api(`/items/${record.kind}/${encodeURIComponent(record.item.id)}`, { method: 'PUT', body: fields })
+    setDetail(data)
+    setReload(value => value + 1)
+  }, [detail])
+
   const removeRecord = React.useCallback(async () => {
     const record = detail
     if (record === undefined) return
@@ -581,10 +589,12 @@ export function KjbApp({ env }) {
           ) : detail === undefined ? null : (
             <IssueDetail
               record={detail}
+              meta={meta}
               t={t}
               onQuote={() => quote({ kind: detail.kind, id: detail.item.id, title: detail.item.title })}
-              onEdit={() => setDialog({ mode: 'edit' })}
+              onPatch={patchRecord}
               onDelete={() => setDeleteOpen(true)}
+              onError={message => notify(message, 'error')}
             />
           )}
         </SheetContent>
@@ -639,8 +649,8 @@ export function KjbApp({ env }) {
   )
 }
 
-/** Read-only issue panel: description + children on the left, fields on the right. */
-function IssueDetail({ record, t, onQuote, onEdit, onDelete }) {
+/** Issue panel: inline description editing plus auto-saving fields on the right. */
+function IssueDetail({ record, meta, t, onQuote, onPatch, onDelete, onError }) {
   const item = record.item
   const isDocument = record.kind === 'document'
   const body = isDocument ? item.content : item.description
@@ -649,16 +659,49 @@ function IssueDetail({ record, t, onQuote, onEdit, onDelete }) {
     || /已完成|已修复|已通过/.test(child.statusLabel ?? '')).length
   const percent = children.length === 0 ? 0 : Math.round((done / children.length) * 100)
 
+  const [editing, setEditing] = React.useState(false)
+  const [draft, setDraft] = React.useState(body ?? '')
+  const tagValues = isDocument ? (item.tags ?? []) : (item.labels ?? [])
+  const [owner, setOwner] = React.useState(item.owner ?? '')
+  const [labels, setLabels] = React.useState(tagValues.join(','))
+  const [saving, setSaving] = React.useState(false)
+  const [saved, setSaved] = React.useState(false)
+
+  React.useEffect(() => {
+    if (!editing) setDraft(body ?? '')
+  }, [body, editing])
+  React.useEffect(() => {
+    setOwner(item.owner ?? '')
+    setLabels((isDocument ? (item.tags ?? []) : (item.labels ?? [])).join(','))
+  }, [item.id, item.owner, item.labels, item.tags, isDocument])
+
+  const save = async fields => {
+    setSaving(true)
+    try {
+      await onPatch(fields)
+      setSaved(true)
+      setTimeout(() => setSaved(false), 1600)
+      return true
+    } catch (error) {
+      onError(error instanceof Error ? error.message : String(error))
+      return false
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const typeRow = meta?.itemTypes?.find(row => String(row.value) === String(item.itemType))
+  const statusOptions = typeRow?.statuses ?? meta?.statuses ?? []
+  const priorityOptions = meta?.priorities ?? []
+
   const railRow = (label, value) => (
     <div className="flex flex-col gap-1 border-b border-border py-3 last:border-b-0">
       <span className="text-xs text-[var(--color-muted-foreground)]">{label}</span>
-      <div className="min-w-0 text-[13px]">
-        {value === undefined || value === null || value === ''
-          ? <span className="text-[var(--color-muted-foreground)]">—</span>
-          : value}
-      </div>
+      <div className="min-w-0 text-[13px]">{value}</div>
     </div>
   )
+
+  const labelList = labels.split(/[,，]/).map(part => part.trim()).filter(Boolean)
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -668,11 +711,14 @@ function IssueDetail({ record, t, onQuote, onEdit, onDelete }) {
           <span className="kjb-id" title={`#${item.id}`}>{item.code || `#${item.id}`}</span>
           <span>·</span>
           <span>{item.itemTypeLabel || (isDocument ? t('tabDocuments') : '')}</span>
+          {saving ? <Loader2 className="ml-2 size-3.5 animate-spin" /> : saved ? <span className="ml-2 text-[var(--kjb-green)]">{t('savedHint')}</span> : null}
         </div>
         <SheetTitle className="text-lg leading-7">{item.title}</SheetTitle>
         <SheetDescription className="sr-only">{item.title}</SheetDescription>
         <div className="mt-1 flex flex-wrap items-center gap-2">
-          <Button size="sm" variant="outline" onClick={onEdit}><Pencil />{t('edit')}</Button>
+          <Button size="sm" variant="outline" onClick={() => setEditing(value => !value)}>
+            <Pencil />{t('editDescription')}
+          </Button>
           <Button size="sm" variant="outline" onClick={onQuote}><AtSign />{t('quote')}</Button>
           <Button size="sm" variant="ghost" className="text-[var(--kjb-red)]" onClick={onDelete}><Trash2 />{t('delete')}</Button>
         </div>
@@ -681,7 +727,20 @@ function IssueDetail({ record, t, onQuote, onEdit, onDelete }) {
       <div className="flex min-h-0 flex-1">
         <div className="min-w-0 flex-1 overflow-auto px-6 py-5">
           <h3 className="mb-2 text-[13px] font-semibold">{t('fieldDescriptionTitle')}</h3>
-          {body ? (
+          {editing ? (
+            <div className="flex flex-col gap-2">
+              <Textarea value={draft} onChange={event => setDraft(event.target.value)} className="min-h-44 text-[13px] leading-7" autoFocus />
+              <div className="flex items-center gap-2">
+                <Button size="sm" onClick={async () => {
+                  const ok = await save(isDocument ? { content: draft } : { description: draft })
+                  if (ok) setEditing(false)
+                }}>
+                  {t('save')}
+                </Button>
+                <Button size="sm" variant="outline" onClick={() => { setDraft(body ?? ''); setEditing(false) }}>{t('cancel')}</Button>
+              </div>
+            </div>
+          ) : body ? (
             <pre className="whitespace-pre-wrap break-words font-sans text-[13px] leading-7">{body}</pre>
           ) : (
             <p className="text-xs text-[var(--color-muted-foreground)]">{t('noBody')}</p>
@@ -717,22 +776,76 @@ function IssueDetail({ record, t, onQuote, onEdit, onDelete }) {
         </div>
 
         <aside className="w-[268px] shrink-0 overflow-auto border-l border-border px-5 py-2">
-          {railRow(t('fieldStatus'), item.statusLabel
-            ? <StatusTag label={item.statusLabel} value={item.status} category={item.statusCategory} />
-            : undefined)}
-          {railRow(t('fieldOwner'), item.owner
-            ? <span className="flex items-center gap-1.5 whitespace-nowrap"><Avatar name={item.owner} />{item.owner}</span>
-            : undefined)}
-          {railRow(t('fieldPriority'), item.priorityLabel
-            ? <PriorityTag value={item.priority} label={item.priorityLabel} />
-            : undefined)}
-          {railRow(t('fieldDue'), item.dueDate ? formatDate(item.dueDate) : undefined)}
-          {railRow(t('fieldStart'), item.expectationStart ? formatDate(item.expectationStart) : undefined)}
-          {railRow(t('fieldIteration'), item.iteration)}
-          {railRow(t('colCategory'), item.categoryName)}
-          {railRow(t('fieldLabels'), item.labels?.length
-            ? <span className="flex flex-wrap gap-1">{item.labels.map(label => <span key={label} className="kjb-tag kjb-tag-gray">{label}</span>)}</span>
-            : undefined)}
+          {railRow(t('fieldStatus'),
+            <Select value={String(item.status ?? '')} onValueChange={value => void save({ status: Number(value) })}>
+              <SelectTrigger className="h-7 w-auto gap-1 rounded border-0 bg-transparent p-0 text-[13px] shadow-none hover:bg-transparent focus-visible:ring-0">
+                <StatusTag label={item.statusLabel} value={item.status} category={item.statusCategory} />
+                <ChevronDown className="size-3 opacity-50" />
+              </SelectTrigger>
+              <SelectContent>
+                {statusOptions.map(row => (
+                  <SelectItem key={String(row.value)} value={String(row.value)}>{row.label}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>)}
+
+          {railRow(t('fieldOwner'),
+            <div className="flex items-center gap-1.5">
+              <Avatar name={owner || item.owner} />
+              <input
+                className="kjb-rail-input"
+                value={owner}
+                placeholder={t('unassigned')}
+                onChange={event => setOwner(event.target.value)}
+                onBlur={() => { if (owner !== (item.owner ?? '')) void save({ owner }) }}
+                onKeyDown={event => { if (event.key === 'Enter') event.currentTarget.blur() }}
+              />
+            </div>)}
+
+          {railRow(t('fieldPriority'),
+            <Select value={item.priority === null || item.priority === undefined ? undefined : String(item.priority)} onValueChange={value => void save({ priority: Number(value) })}>
+              <SelectTrigger className="h-7 w-auto gap-1 rounded border-0 bg-transparent p-0 text-[13px] shadow-none hover:bg-transparent focus-visible:ring-0">
+                <PriorityTag value={item.priority} label={item.priorityLabel} />
+                <ChevronDown className="size-3 opacity-50" />
+              </SelectTrigger>
+              <SelectContent>
+                {priorityOptions.map(row => (
+                  <SelectItem key={String(row.value)} value={String(row.value)}>{row.label}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>)}
+
+          {railRow(t('fieldDue'),
+            <input
+              type="date"
+              className="kjb-rail-input"
+              value={item.dueDate ? String(item.dueDate).slice(0, 10) : ''}
+              onChange={event => void save({ dueDate: event.target.value === '' ? null : event.target.value })}
+            />)}
+
+          {railRow(t('fieldStart'),
+            <input
+              type="date"
+              className="kjb-rail-input"
+              value={item.expectationStart ? String(item.expectationStart).slice(0, 10) : ''}
+              onChange={event => void save({ expectStartDate: event.target.value === '' ? null : event.target.value })}
+            />)}
+
+          {railRow(t('fieldIteration'), item.iteration || '—')}
+          {railRow(t('colCategory'), item.categoryName || '—')}
+
+          {railRow(t('fieldLabels'),
+            <input
+              className="kjb-rail-input"
+              value={labels}
+              placeholder={t('labelsPlaceholder')}
+              onChange={event => setLabels(event.target.value)}
+              onBlur={() => {
+                const before = tagValues.join(',')
+                if (labels !== before) void save(isDocument ? { tags: labelList } : { labels: labelList })
+              }}
+              onKeyDown={event => { if (event.key === 'Enter') event.currentTarget.blur() }}
+            />)}
 
           <div className="mt-4 flex items-center gap-2 text-xs text-[var(--color-muted-foreground)]">
             {item.creator ? <Avatar name={item.creator} /> : null}
