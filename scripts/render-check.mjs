@@ -74,7 +74,7 @@ const fetchStub = async url => {
           ref: 'kjb:work-item/322',
           item: {
             ...items[0],
-            description: '介绍清楚**公司实力**、服务范围：\n\n- 共保比例\n- 查账口径',
+            description: text.endsWith('/70') ? '' : '介绍清楚**公司实力**、服务范围：\n\n- 共保比例\n- 查账口径',
             iteration: '202606B',
             dueDate: '2026-12-15',
             expectationStart: '2026-11-20',
@@ -159,6 +159,13 @@ const checks = {
   'detail rail': panel.includes('处理人') && panel.includes('开始日期') && panel.includes('创建于'),
   'detail children': panel.includes('子事项') && panel.includes('1/2 已完成') && panel.includes('按时发斯蒂芬'),
 }
+// A record without a description shows the click-to-edit placeholder.
+const rows = document.querySelectorAll('.kjb-table-row')
+rows[1]?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+await new Promise(resolve => setTimeout(resolve, 250))
+const emptyPanel = document.querySelector('[role="dialog"]')?.innerHTML ?? ''
+checks['empty description'] = emptyPanel.includes('暂无内容，点击编辑')
+
 let ok = true
 for (const [name, pass] of Object.entries(checks)) {
   if (!pass) ok = false

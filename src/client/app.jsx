@@ -763,7 +763,14 @@ function IssueDetail({ record, meta, t, onQuote, onPatch, onDelete, onError }) {
           ) : body ? (
             <Markdown text={body} />
           ) : (
-            <p className="text-xs text-[var(--color-muted-foreground)]">{t('noBody')}</p>
+            <button
+              type="button"
+              className="kjb-empty-desc"
+              onClick={() => setEditing(true)}
+            >
+              <Pencil className="size-4" />
+              {t('noContentClickEdit')}
+            </button>
           )}
 
           {children.length > 0 ? (
