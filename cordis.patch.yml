@@ -6,7 +6,7 @@
 # file stays safe to commit, sync and share.
 - insert:
     - id: kjb
-      name: 'kjb-in-dsh'
+      name: 'dsh-xiaobao'
       config:
         baseUrl: ''
         apiKeyEnv: KJB_API_KEY

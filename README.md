@@ -1,4 +1,4 @@
-# kjb-in-dsh · KJB 需求与文档插件
+# dsh-xiaobao · KJB 需求与文档插件
 
 把 KJB 的需求与 PRD 文档接进 [DeepSeek Harness](https://github.com/deepseek-ai)：一个管理页、一套
 `@` 引用，以及一组给 Agent 用的工具。目标是把「翻系统找需求 → 复制到对话框 → 手写 PRD」变成
@@ -24,10 +24,10 @@
 要求：DeepSeek Harness 0.2.x（Web / Desktop），Node.js ≥ 20 只在开发时用得到。
 
 ```bash
-git clone <this-repo> kjb-in-dsh
+git clone <this-repo> dsh-xiaobao
 ```
 
-然后在 DSH 里 **插件 → 添加本地插件**，选择 `kjb-in-dsh` 目录。插件会出现在插件列表和左侧
+然后在 DSH 里 **插件 → 添加本地插件**，选择 `dsh-xiaobao` 目录。插件会出现在插件列表和左侧
 「文档 / 需求」入口；主面板在侧边栏的 KJB 图标打开。
 
 > 插件以 bundle 形式安装进当前 profile，所有会话共享；升级时替换目录内容即可。

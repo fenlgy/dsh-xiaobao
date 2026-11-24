@@ -1,5 +1,5 @@
 /**
- * Browser half of `kjb-in-dsh`.
+ * Browser half of `dsh-xiaobao`.
  *
  * The page itself is an isolated React island: antd-style UI built with
  * shadcn/ui components on Radix primitives, bundled with its own React 18 copy
@@ -110,7 +110,7 @@ const CHIP_STYLES = `
 function installStyles() {
   if (typeof document === 'undefined') return () => {}
   const style = document.createElement('style')
-  style.setAttribute('data-plugin', 'kjb-in-dsh')
+  style.setAttribute('data-plugin', 'dsh-xiaobao')
   style.textContent = `${styles}\n${CHIP_STYLES}`
   document.head.appendChild(style)
   return () => style.remove()
@@ -182,7 +182,7 @@ function createReferenceSource(t) {
 }
 
 window.__ModuleLoader__.load({
-  id: 'kjb-in-dsh',
+  id: 'dsh-xiaobao',
   factory(require) {
     // The Harness renders the slot shell, so this component must use HOST React.
     // The page inside it is a separate root on the bundled React copy.
@@ -201,7 +201,7 @@ window.__ModuleLoader__.load({
     }
 
     return {
-      name: 'kjb-in-dsh',
+      name: 'dsh-xiaobao',
       inject: ['slots', 'locale', 'uiWorkspace'],
       apply(ctx) {
         ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'kjb: dictionaries')

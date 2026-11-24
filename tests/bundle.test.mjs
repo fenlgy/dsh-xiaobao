@@ -70,7 +70,7 @@ before(() => {
 describe('browser bundle', () => {
   it('registers itself under the package name', () => {
     assert.ok(captured, 'the bundle must call window.__ModuleLoader__.load')
-    assert.equal(captured.id, 'kjb-in-dsh')
+    assert.equal(captured.id, 'dsh-xiaobao')
     assert.equal(typeof captured.factory, 'function')
   })
 
@@ -79,7 +79,7 @@ describe('browser bundle', () => {
       if (name === 'react') return HostReact
       throw new Error(`unexpected require(${name})`)
     })
-    assert.equal(plugin.name, 'kjb-in-dsh')
+    assert.equal(plugin.name, 'dsh-xiaobao')
     assert.deepEqual(plugin.inject, ['slots', 'locale', 'uiWorkspace'])
     plugin.apply(createFakeCtx())
 

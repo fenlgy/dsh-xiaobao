@@ -1,5 +1,5 @@
 /**
- * Host half of `kjb-in-dsh`.
+ * Host half of `dsh-xiaobao`.
  *
  * Three jobs, all on the Node side of the harness:
  *
@@ -165,7 +165,7 @@ export function apply(ctx, config = {}) {
         : PROMPT_ORDER,
       interpolate: false,
       text: [
-        'KJB 需求与文档（插件 kjb-in-dsh）：',
+        'KJB 需求与文档（插件 dsh-xiaobao）：',
         '- 用户消息里 `@[标题](kjb:work-item/166)`、`@[标题](kjb:doc/45)` 或 `REQ-166` 指向 KJB 记录；',
         '  先调用 kjb_get 读取原文，再引用、总结或修改，不要凭标题猜测内容。',
         '- 没有编号时用 kjb_search 搜索；写需求或文档前用 kjb_meta 确认 itemType / status / priority / categoryId。',
@@ -258,13 +258,13 @@ export function apply(ctx, config = {}) {
         if (sub === '/diag' && method === 'GET') {
           const modules = safeGet(ctx, 'clientModules')
           const graph = typeof modules?.graph === 'function' ? modules.graph() : undefined
-          const row = graph?.entries?.find?.(entry => entry.id === 'kjb-in-dsh')
-          const inBatch = (graph?.batches ?? []).some(batch => batch.entries?.includes('kjb-in-dsh'))
+          const row = graph?.entries?.find?.(entry => entry.id === 'dsh-xiaobao')
+          const inBatch = (graph?.batches ?? []).some(batch => batch.entries?.includes('dsh-xiaobao'))
           const payload = {
             ok: true,
             data: {
               version: VERSION,
-              clientPath: typeof modules?.clientPath === 'function' ? modules.clientPath('kjb-in-dsh') ?? null : null,
+              clientPath: typeof modules?.clientPath === 'function' ? modules.clientPath('dsh-xiaobao') ?? null : null,
               graphRev: graph?.rev ?? null,
               inGraph: row !== undefined || inBatch,
               row: row ?? null,
