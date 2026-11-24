@@ -22,5 +22,8 @@ dist/
 tmp/
 _tmp/
 
+# Ad-hoc documents produced while testing (flowcharts, PDF exports)
+deliverables/
+
 # Generated at build time
 src/client/generated/
