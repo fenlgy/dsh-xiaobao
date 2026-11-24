@@ -83,6 +83,43 @@ if (typeof DOMPurify.addHook === 'function') {
   })
 }
 
+/**
+ * Order one page of work items so every child follows its parent, with a
+ * `depth` the row uses for indentation. Children stay hidden until their
+ * parent is expanded; a child whose parent is filtered out or on another page
+ * stays a root row, and the row itself links to the parent.
+ */
+function arrangeWorkItems(items, expanded) {
+  const byId = new Map(items.map(item => [String(item.id), item]))
+  const childrenOf = new Map()
+  const roots = []
+  for (const item of items) {
+    const parentId = String(item.parentId ?? '')
+    const hasParent = parentId !== '' && parentId !== '0' && byId.has(parentId)
+    if (!hasParent) {
+      roots.push(item)
+      continue
+    }
+    if (!childrenOf.has(parentId)) childrenOf.set(parentId, [])
+    childrenOf.get(parentId).push(item)
+  }
+  const ordered = []
+  const seen = new Set()
+  const walk = (item, depth, visible) => {
+    const id = String(item.id)
+    if (seen.has(id)) return
+    seen.add(id)
+    const children = childrenOf.get(id) ?? []
+    if (visible) ordered.push({ ...item, depth, hasChildren: children.length > 0 })
+    const open = expanded.has(id)
+    for (const child of children) walk(child, depth + 1, visible && open)
+  }
+  for (const root of roots) walk(root, 0, true)
+  // Defensive: never drop a row because a parent relationship looked cyclic.
+  for (const item of items) walk(item, 0, true)
+  return ordered
+}
+
 /** Rendered Markdown from KJB bodies, sanitized before it reaches the DOM. */
 function Markdown({ text }) {
   const html = React.useMemo(
@@ -262,6 +299,7 @@ export function KjbApp({ env }) {
   const [deleteOpen, setDeleteOpen] = React.useState(false)
   const [deleteTarget, setDeleteTarget] = React.useState(undefined)
   const [toast, setToast] = React.useState(undefined)
+  const [expanded, setExpanded] = React.useState(() => new Set())
 
   const keyword = useDebounced(query)
   const notify = React.useCallback((text, kind = 'ok') => setToast({ text, kind }), [])
@@ -445,7 +483,19 @@ export function KjbApp({ env }) {
     setReload(value => value + 1)
   }, [notify, refreshStatus, t])
 
-  const rows = list.items
+  const toggleExpanded = React.useCallback(id => {
+    setExpanded(current => {
+      const next = new Set(current)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }, [])
+
+  const rows = React.useMemo(
+    () => (tab === 'work-item' ? arrangeWorkItems(list.items, expanded) : list.items),
+    [tab, list.items, expanded],
+  )
 
   return (
     <div className="kjb-root">
@@ -548,7 +598,7 @@ export function KjbApp({ env }) {
               <span>{keyword.trim() === '' ? t('emptyList') : t('emptySearch')}</span>
             </div>
           ) : (
-            <Table>
+            <Table className="kjb-list-table">
               <TableHeader className="sticky top-0 z-10 bg-card">
                 <TableRow className="hover:bg-transparent">
                   <TableHead className="kjb-table-head h-9 w-[40px] pl-3" />
@@ -573,7 +623,6 @@ export function KjbApp({ env }) {
                       <TableHead className="kjb-table-head h-9 w-[140px]">{t('colUpdated')}</TableHead>
                     </>
                   )}
-                  <TableHead className="kjb-table-head h-9 w-[56px] pr-6 text-right">{t('colActions')}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -598,9 +647,48 @@ export function KjbApp({ env }) {
                       {row.code || `#${row.id}`}
                     </TableCell>
                     <TableCell>
-                      <div className="flex min-w-0 items-center gap-2">
+                      <div className="flex min-w-0 items-center gap-2" style={{ paddingLeft: (row.depth ?? 0) * 20 }}>
+                        {row.depth > 0 ? (
+                          <CornerDownRight className="size-3.5 shrink-0 text-[var(--color-muted-foreground)]" aria-hidden="true" />
+                        ) : null}
+                        {tab === 'work-item' && row.hasChildren ? (
+                          <button
+                            type="button"
+                            className="kjb-tree-toggle"
+                            aria-expanded={expanded.has(String(row.id)) ? 'true' : 'false'}
+                            aria-label={expanded.has(String(row.id)) ? t('collapseChildren') : t('expandChildren')}
+                            onClick={event => {
+                              event.stopPropagation()
+                              toggleExpanded(String(row.id))
+                            }}
+                          >
+                            <ChevronRight
+                              className={cn('size-4 transition-transform', expanded.has(String(row.id)) && 'rotate-90')}
+                            />
+                          </button>
+                        ) : tab === 'work-item' ? (
+                          <span className="kjb-tree-spacer" aria-hidden="true" />
+                        ) : null}
                         <TypeIcon itemType={row.itemType} />
-                        <span className="truncate text-[14px] font-medium">{row.title}</span>
+                        <span className="truncate text-[13px] font-medium">{row.title}</span>
+                        {Number(row.childCount) > 0 ? (
+                          <span className="kjb-tag kjb-tag-gray shrink-0" title={t('childItems')}>
+                            {t('childCount', { done: row.doneChildCount ?? 0, total: row.childCount })}
+                          </span>
+                        ) : null}
+                        {Number(row.parentId) > 0 && !row.depth ? (
+                          <button
+                            type="button"
+                            className="kjb-parent-link shrink-0"
+                            title={row.parentTitle || undefined}
+                            onClick={event => {
+                              event.stopPropagation()
+                              void openRecord({ kind: 'work-item', id: row.parentId, title: row.parentTitle || '' })
+                            }}
+                          >
+                            {t('parentChip', { code: row.parentCode || `#${row.parentId}` })}
+                          </button>
+                        ) : null}
                       </div>
                     </TableCell>
                     {tab === 'work-item' ? (
@@ -638,20 +726,6 @@ export function KjbApp({ env }) {
                         <TableCell className="kjb-time">{formatDateTime(row.updatedAt) || relativeTime(row.updatedAt)}</TableCell>
                       </>
                     )}
-                    <TableCell className="pr-6 text-right">
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        title={t('quote')}
-                        aria-label={t('quote')}
-                        onClick={event => {
-                          event.stopPropagation()
-                          quote(row)
-                        }}
-                      >
-                        <AtSign className="size-3.5" />
-                      </Button>
-                    </TableCell>
                   </TableRow>
                 ))}
               </TableBody>
@@ -677,11 +751,18 @@ export function KjbApp({ env }) {
         <SheetContent className="w-[min(1080px,94vw)] p-0">
           {detailLoading ? (
             <div className="flex flex-col gap-3 p-6">
+              <SheetTitle className="sr-only">{t('loading')}</SheetTitle>
+              <SheetDescription className="sr-only">{t('loading')}</SheetDescription>
               <Skeleton className="h-7 w-2/3" />
               <Skeleton className="h-4 w-1/3" />
               <Skeleton className="h-40 w-full" />
             </div>
-          ) : detail === undefined ? null : (
+          ) : detail === undefined ? (
+            <>
+              <SheetTitle className="sr-only">{t('loading')}</SheetTitle>
+              <SheetDescription className="sr-only">{t('loading')}</SheetDescription>
+            </>
+          ) : (
             <IssueDetail
               record={detail}
               meta={meta}
@@ -1008,7 +1089,10 @@ function RecordDialog({ mode, kind, record, meta, categories, defaultItemType, t
 
   return (
     <Dialog open onOpenChange={next => { if (!next && !busy) onClose() }}>
-      <DialogContent className={isDocument ? 'w-[min(820px,calc(100vw-48px))]' : undefined}>
+      <DialogContent
+        aria-describedby={undefined}
+        className={isDocument ? 'w-[min(820px,calc(100vw-48px))]' : undefined}
+      >
         <DialogHeader>
           <DialogTitle>
             {mode === 'create' ? t('create') : t('edit')}

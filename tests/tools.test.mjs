@@ -89,6 +89,22 @@ describe('kjb_get', () => {
     assert.equal(value.title, '账单已逾期但手动延期付款后，在延期后的日期内付款的，账单不记逾期')
   })
 
+  it('renders the child items and their progress', async () => {
+    const { value, text } = await run('kjb_get', { ref: 'REQ-166' })
+    assert.equal(value.children.length, 1)
+    assert.match(value.children[0].ref, /^kjb:work-item\/141$/)
+    assert.equal(value.childDone, 0)
+    assert.match(text, /子需求（0\/1 已完成）/)
+    assert.match(text, /REQ-141 集团架构-数据模型评审 · 进行中/)
+  })
+
+  it('shows the parent requirement on a child record', async () => {
+    const { value, text } = await run('kjb_get', { ref: 'kjb:work-item/141' })
+    assert.equal(value.parent.code, 'REQ-166')
+    assert.equal(value.parent.title, 'BOSS 端支持集团架构')
+    assert.match(text, /父需求 REQ-166/)
+  })
+
   it('reads a document body', async () => {
     const { value, text } = await run('kjb_get', { ref: 'kjb:doc/102' })
     assert.equal(value.kind, 'document')

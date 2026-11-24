@@ -213,6 +213,9 @@ body[data-theme="dark"] .kjb-portal {
 }
 
 .kjb-table-head {
+  height: 32px;
+  padding-top: 0;
+  padding-bottom: 0;
   background: var(--kjb-surface);
   color: var(--color-muted-foreground);
   font-size: 12px;
@@ -220,12 +223,25 @@ body[data-theme="dark"] .kjb-portal {
 }
 
 .kjb-table-row {
-  height: 56px;
+  height: 32px;
   border-bottom: 1px solid var(--kjb-border);
 }
 
 .kjb-table-row:hover {
   background: var(--kjb-hover);
+}
+
+/* Dense list: 20 rows fit one page without scrolling on a laptop screen. */
+.kjb-list-table .kjb-tag {
+  height: 18px;
+  padding: 0 5px;
+  font-size: 11px;
+  line-height: 18px;
+}
+
+.kjb-list-table .kjb-due {
+  height: 18px;
+  font-size: 11px;
 }
 
 /* The row action menu appears on hover or keyboard focus, like the issue list. */
@@ -326,6 +342,60 @@ body[data-theme="dark"] .kjb-portal {
 
 body[data-ds-dark-theme] .kjb-rail-input {
   color-scheme: dark;
+}
+
+/* Chevron that expands or collapses a requirement's children in the list. */
+.kjb-tree-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  flex: 0 0 auto;
+  border: 1px solid var(--kjb-border);
+  border-radius: 4px;
+  background: var(--kjb-surface);
+  color: var(--color-foreground);
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.kjb-tree-toggle:hover {
+  border-color: var(--kjb-blue);
+  background: var(--kjb-hover);
+  color: var(--kjb-blue);
+}
+
+.kjb-tree-toggle[aria-expanded="true"] {
+  border-color: var(--kjb-blue);
+  color: var(--kjb-blue);
+}
+
+/* Reserves the chevron's width on a row without children, so titles align. */
+.kjb-tree-spacer {
+  width: 24px;
+  height: 24px;
+  flex: 0 0 auto;
+}
+
+/* Parent reference shown on a child row whose parent is not on this page. */
+.kjb-parent-link {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 5px;
+  border: 1px solid var(--kjb-border);
+  border-radius: 3px;
+  background: transparent;
+  color: var(--color-muted-foreground);
+  font-size: 11px;
+  line-height: 1;
+  white-space: nowrap;
+  transition: color 120ms ease, border-color 120ms ease;
+}
+
+.kjb-parent-link:hover {
+  color: var(--kjb-blue);
+  border-color: var(--kjb-blue);
 }
 
 .kjb-id {

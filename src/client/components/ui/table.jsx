@@ -39,7 +39,7 @@ const TableHead = React.forwardRef(function TableHead({ className, ...props }, r
 })
 
 const TableCell = React.forwardRef(function TableCell({ className, ...props }, ref) {
-  return <td ref={ref} className={cn('px-3 py-2.5 align-middle', className)} {...props} />
+  return <td ref={ref} className={cn('px-3 py-1 align-middle', className)} {...props} />
 })
 
 const TableCaption = React.forwardRef(function TableCaption({ className, ...props }, ref) {

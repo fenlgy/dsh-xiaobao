@@ -103,6 +103,7 @@ const seedWorkItems = [
     id: '141', code: 'REQ-141', itemType: 20, title: '集团架构-数据模型评审',
     description: '评审集团架构的数据模型与索引设计，输出评审结论。',
     status: 12, priority: 3, owner: 'chen', labels: ['集团'], iterationName: '2026-11 迭代',
+    parentId: '166',
     createdAt: '2026-11-12T09:00:00+08:00', updatedAt: '2026-11-14T09:00:00+08:00',
   },
 ]
@@ -246,16 +247,28 @@ function validateWorkItem(payload, { partial = false } = {}) {
   return Object.keys(errors).length === 0 ? undefined : errors
 }
 
-function publicWorkItem(item, { withDescription = true } = {}) {
+function publicWorkItem(item, { withDescription = true, withChildren = false } = {}) {
   const status = meta.statuses.find(row => row.value === item.status)
   const priority = meta.priorities.find(row => row.value === item.priority)
   const itemType = meta.itemTypes.find(row => row.value === item.itemType)
+  const parent = item.parentId ? workItems.find(row => row.id === item.parentId) : undefined
+  const children = withChildren
+    ? workItems
+      .filter(row => row.parentId === item.id)
+      .map(child => publicWorkItem(child, { withDescription: false, withChildren: false }))
+    : []
   return {
     ...item,
     ...(withDescription ? {} : { description: undefined }),
     statusLabel: status?.label,
     priorityLabel: priority?.label,
     itemTypeLabel: itemType?.label,
+    parentId: item.parentId ?? 0,
+    parentNo: parent?.code ?? null,
+    parentTitle: parent?.title ?? null,
+    children: withChildren ? children : undefined,
+    childCount: children.length,
+    doneChildCount: children.filter(child => child.statusLabel === '已完成').length,
   }
 }
 
@@ -344,7 +357,7 @@ const server = createServer(async (req, res) => {
       const index = workItems.findIndex(row => row.id === id || row.code === id)
       if (index < 0) return fail(res, 404, `work item ${id} not found`)
       const item = workItems[index]
-      if (req.method === 'GET') return ok(res, publicWorkItem(item))
+      if (req.method === 'GET') return ok(res, publicWorkItem(item, { withChildren: true }))
       if (!requireWrite(res, key)) return
       if (req.method === 'PUT') {
         const payload = await readBody(req)

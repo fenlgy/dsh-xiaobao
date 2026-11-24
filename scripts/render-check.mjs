@@ -53,11 +53,20 @@ const items = [
     status: 11, statusLabel: '待规划', statusCategory: 10, priority: 2, priorityLabel: '高',
     itemType: 10, itemTypeLabel: '需求', owner: 'li', creator: '管理员', iteration: '202606B',
     dueDate: '2026-12-15', createdAt: '2026-11-01T02:56:56.000+00:00', updatedAt: new Date().toISOString(),
+    childCount: 1, doneChildCount: 0,
+  },
+  {
+    ref: 'kjb:work-item/323', kind: 'work-item', id: '323', code: 'REQ-167', title: '子需求：集团树数据模型',
+    status: 11, statusLabel: '待规划', statusCategory: 10, priority: 2, priorityLabel: '高',
+    itemType: 20, itemTypeLabel: '任务', owner: 'li', creator: '管理员', iteration: '',
+    parentId: '322', parentCode: 'REQ-166', parentTitle: 'BOSS 端支持集团架构',
+    createdAt: '2026-11-02T02:56:56.000+00:00', updatedAt: '2026-11-05T15:20:29.000+00:00',
   },
   {
     ref: 'kjb:work-item/70', kind: 'work-item', id: '70', code: 'REQ-14', title: '共保比例展示', status: 15, statusLabel: '已完成',
     statusCategory: 30, priority: 3, priorityLabel: '中', itemType: 20, itemTypeLabel: '任务',
     owner: 'chen', creator: 'li', iteration: '', dueDate: '', createdAt: '2026-10-01T02:56:56.000+00:00', updatedAt: '2026-11-05T15:20:29.000+00:00',
+    parentId: '999', parentCode: 'REQ-999',
   },
 ]
 
@@ -94,7 +103,7 @@ const fetchStub = async url => {
     ? { ok: true, data: { settings: {}, status: { configured: true, baseUrl: 'http://localhost:5174', version: '0.1.0', apiKeyConfigured: true, timeoutMs: 15000 } } }
     : text.includes('/meta')
       ? { ok: true, data: meta }
-      : { ok: true, data: { kind: 'work-item', items, total: 2, pageNum: 1, pageSize: 20 } }
+      : { ok: true, data: { kind: 'work-item', items, total: 3, pageNum: 1, pageSize: 20 } }
   return { ok: true, status: 200, json: async () => body }
 }
 window.fetch = fetchStub
@@ -159,6 +168,9 @@ const checks = {
   'avatar': html.includes('kjb-avatar'),
   'due badge': html.includes('2026年12月15日截止'),
   'code column': html.includes('REQ-166') && !html.includes('>#322<'),
+  'list parent progress': html.includes('0/1 子需求'),
+  'children collapsed by default': !html.includes('子需求：集团树数据模型') && html.includes('kjb-tree-toggle'),
+  'list orphan parent link': html.includes('父需求 REQ-999'),
   'detail title': panel.includes('BOSS 端支持集团架构'),
   'detail description': panel.includes('介绍清楚') && panel.includes('<strong>公司实力</strong>') && panel.includes('<li>共保比例</li>'),
   'detail rail': panel.includes('处理人') && panel.includes('开始日期') && panel.includes('创建于'),
@@ -166,6 +178,18 @@ const checks = {
   'row menu': html.includes('更多操作'),
   'no description heading': !panel.includes('>描述<'),
 }
+// The chevron expands the parent's children, then collapses them again.
+const toggle = document.querySelector('.kjb-tree-toggle')
+toggle?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+await new Promise(resolve => setTimeout(resolve, 150))
+const expandedHtml = document.getElementById('host').innerHTML
+checks['children expand on click'] = expandedHtml.includes('子需求：集团树数据模型')
+  && expandedHtml.includes('padding-left: 20px')
+  && expandedHtml.includes('lucide-corner-down-right')
+toggle?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+await new Promise(resolve => setTimeout(resolve, 150))
+checks['children collapse again'] = !document.getElementById('host').innerHTML.includes('子需求：集团树数据模型')
+
 // The row menu offers copy + quote + delete.
 const menuTrigger = document.querySelector('button[aria-label="更多操作"]')
 if (menuTrigger) {
@@ -177,8 +201,9 @@ const menuHtml = document.body.innerHTML
 checks['row menu items'] = menuHtml.includes('复制编号') && menuHtml.includes('复制标题')
 
 // A record without a description shows the click-to-edit placeholder.
-const rows = document.querySelectorAll('.kjb-table-row')
-rows[1]?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+const rows = [...document.querySelectorAll('.kjb-table-row')]
+const emptyRow = rows.find(row => row.textContent.includes('REQ-14'))
+emptyRow?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
 await new Promise(resolve => setTimeout(resolve, 250))
 const emptyPanel = document.querySelector('[role="dialog"]')?.innerHTML ?? ''
 checks['empty description'] = emptyPanel.includes('暂无内容，点击编辑') && emptyPanel.includes('kjb-empty-desc')
