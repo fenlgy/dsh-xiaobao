@@ -17,6 +17,8 @@ afterEach(() => {
   globalThis.fetch = originalFetch
   delete globalThis.__KJB_PLUGIN__
   delete globalThis.__DSH_TRANSPORT__
+  delete globalThis.window
+  core.clearBridgeInvoker()
   core.resetBridgeBase()
 })
 
@@ -70,6 +72,25 @@ describe('bridge transport', () => {
     assert.deepEqual(data, { configured: true })
     assert.match(seen.url, /^http:\/\/127\.0\.0\.1:63822\/kjb\/settings$/)
     assert.equal(seen.init.headers['x-kjb-plugin-token'], 'page-token')
+  })
+
+  it('falls back to HTTP when the Host has no RPC channel yet', async () => {
+    globalThis.window = { location: { protocol: 'http:' } }
+    let fetched = false
+    globalThis.fetch = async () => {
+      fetched = true
+      return { ok: true, status: 200, async json() { return { ok: true, data: { configured: true } } } }
+    }
+    core.setBridgeInvoker(async () => { throw new core.BridgeError('HTTP 405', 0, 'rpc_unavailable') })
+    assert.deepEqual(await core.api('/settings'), { configured: true })
+    assert.equal(fetched, true)
+  })
+
+  it('reports a stale Host when a Desktop shell cannot fall back to HTTP', async () => {
+    globalThis.window = { location: { protocol: 'dsh-app:' } }
+    globalThis.fetch = async () => { throw new TypeError('Failed to fetch') }
+    core.setBridgeInvoker(async () => { throw new core.BridgeError('HTTP 405', 0, 'rpc_unavailable') })
+    await assert.rejects(() => core.api('/settings'), error => error.code === 'stale_host')
   })
 
   it('falls through to the next candidate after a network failure', async () => {

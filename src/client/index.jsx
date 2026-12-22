@@ -221,7 +221,12 @@ window.__ModuleLoader__.load({
             try {
               result = await rpc.call('/kjb-rpc', 'request', { method, path, query, body })
             } catch (error) {
-              throw new BridgeError(error instanceof Error ? error.message : String(error), 0, 'network')
+              const message = error instanceof Error ? error.message : String(error)
+              // 404/405 means the Host does not know the custom RPC channel:
+              // it is still the previous plugin version or the RPC route has
+              // not been loaded yet. Let core try its HTTP bridge.
+              if (/HTTP (404|405)\b/.test(message)) throw new BridgeError(message, 0, 'rpc_unavailable')
+              throw new BridgeError(message, 0, 'network')
             }
             if (result?.ok !== true) {
               const failure = result?.error

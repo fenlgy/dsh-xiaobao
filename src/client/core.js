@@ -93,7 +93,41 @@ export function clearBridgeInvoker() {
  * @param {{method?: string, query?: Record<string, unknown>, body?: unknown}} [options]
  */
 export async function api(path, options = {}) {
-  if (rpcInvoker !== undefined) return rpcInvoker(path, options)
+  if (rpcInvoker !== undefined) {
+    try {
+      return await rpcInvoker(path, options)
+    } catch (error) {
+      // A Host that predates the /kjb-rpc channel (or a plugin update that has
+      // not reloaded the Host yet) answers 404/405. The HTTP bridge is still
+      // valid on served pages and older Desktop builds, so fall back to it.
+      if (!(error instanceof BridgeError) || error.code !== 'rpc_unavailable') throw error
+      try {
+        return await apiHttp(path, options)
+      } catch (httpError) {
+        // On a 0.3 Desktop shell the HTTP bridge is blocked by the Host/Origin
+        // fence, so the only fix is a full DSH restart to load the new Host.
+        if (isShellPage()) throw new BridgeError('', 0, 'stale_host')
+        throw httpError
+      }
+    }
+  }
+  return apiHttp(path, options)
+}
+
+/** Whether this page runs in the Desktop shell's privileged scheme. */
+function isShellPage() {
+  if (typeof window === 'undefined') return false
+  const protocol = window.location?.protocol ?? ''
+  return protocol === 'dsh-app:' || protocol === 'dsh:' || protocol === 'file:'
+}
+
+/**
+ * Call the Host's HTTP bridge. Kept as the fallback for Hosts without the RPC
+ * channel and for served-web pages.
+ * @param {string} path
+ * @param {{method?: string, query?: Record<string, unknown>, body?: unknown}} [options]
+ */
+async function apiHttp(path, options = {}) {
   const { method = 'GET', query, body } = options
   const token = bridgeToken()
   const headers = { accept: 'application/json' }
@@ -206,6 +240,7 @@ export function describeFailure(error, t) {
       return t('errorStalePage')
     }
     if (error.code === 'cross_origin') return error.message
+    if (error.code === 'stale_host') return t('errorStaleHost')
     if (error.code === 'config' || error.status === 409) return t('errorNotConfigured')
     // Permission failures carry KJB's own explanation (the document-read scope message).
     if (error.code === 'unauthorized' || error.code === 'forbidden') return error.message
