@@ -49,6 +49,9 @@
   --kjb-strong-border: #e3e5e8;
   --kjb-chip: #f2f3f5;
   --kjb-hover: #f6f7f9;
+  --kjb-rail-bg: #f7f8fa;
+  --kjb-sheet-close-fg: #4e5969;
+  --kjb-sheet-shadow-color: rgb(15 23 42 / 0.32);
   --kjb-primary: #1f2328;
   --kjb-primary-fg: #ffffff;
   --kjb-blue: #2f6feb;
@@ -77,6 +80,9 @@ body[data-theme="dark"] .kjb-portal {
   --kjb-strong-border: #32363d;
   --kjb-chip: #23262c;
   --kjb-hover: #1e2126;
+  --kjb-rail-bg: #1b1d22;
+  --kjb-sheet-close-fg: #c9cdd4;
+  --kjb-sheet-shadow-color: rgb(0 0 0 / 0.6);
   --kjb-primary: #e6e7ea;
   --kjb-primary-fg: #16181d;
   --kjb-blue: #6f9bff;
@@ -548,6 +554,24 @@ body[data-ds-dark-theme] .kjb-rail-input {
   color: var(--color-muted-foreground);
 }
 
+.kjb-md u {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.kjb-md mark {
+  padding: 0 1px;
+  border-radius: 2px;
+  background: #fff3bf;
+  color: inherit;
+}
+
+body[data-ds-dark-theme] .kjb-md mark,
+body[data-theme="dark"] .kjb-md mark {
+  background: #5c4b1f;
+  color: var(--color-foreground);
+}
+
 .kjb-md a {
   color: var(--kjb-blue);
   text-decoration: none;
@@ -588,4 +612,866 @@ body[data-ds-dark-theme] .kjb-rail-input {
   border-color: var(--kjb-blue);
   background: color-mix(in srgb, var(--kjb-chip) 95%, transparent);
   color: var(--kjb-blue);
+}
+
+/* ---- Markdown editor (dialog + detail inline editing) ------------------- */
+
+.kjb-md-editor {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--kjb-border);
+  border-radius: 2px;
+  background: var(--kjb-surface);
+}
+
+.kjb-md-editor[data-fill="true"] {
+  height: 100%;
+}
+
+.kjb-md-toolbar {
+  display: flex;
+  height: 40px;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 1px;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--kjb-border);
+  padding: 0 6px;
+  scrollbar-width: none;
+}
+
+.kjb-md-toolbar::-webkit-scrollbar {
+  display: none;
+}
+
+.kjb-md-heading-wrap {
+  flex-shrink: 0;
+}
+
+.kjb-md-heading {
+  width: 90px !important;
+  height: 26px !important;
+  gap: 0 !important;
+  border: 0 !important;
+  border-radius: 4px !important;
+  background: transparent !important;
+  padding: 0 18px 0 8px !important;
+  box-shadow: none !important;
+  color: var(--color-foreground) !important;
+  font-size: 13px !important;
+}
+
+.kjb-md-heading:hover,
+.kjb-md-heading[data-state="open"] {
+  background: var(--kjb-chip) !important;
+}
+
+.kjb-md-heading > span {
+  color: var(--color-foreground);
+  font-size: 13px;
+  line-height: 26px;
+}
+
+.kjb-md-heading svg {
+  width: 12px !important;
+  height: 12px !important;
+  color: var(--color-muted-foreground);
+}
+
+.kjb-md-btn {
+  display: inline-flex;
+  width: 25px;
+  height: 28px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--kjb-muted-fg);
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.kjb-md-btn:hover:not(:disabled) {
+  background: var(--kjb-chip);
+  color: var(--color-foreground);
+}
+
+.kjb-md-btn[data-active="true"] {
+  background: var(--kjb-blue-soft);
+  color: var(--kjb-blue);
+}
+
+.kjb-md-btn:disabled {
+  color: var(--kjb-faint);
+  cursor: not-allowed;
+}
+
+.kjb-md-btn svg {
+  width: 14px;
+  height: 14px;
+  stroke-width: 1.9;
+}
+
+.kjb-md-sep {
+  width: 1px;
+  height: 14px;
+  flex-shrink: 0;
+  margin: 0 2px;
+  background: var(--kjb-border);
+}
+
+.kjb-md-grow {
+  flex: 1;
+  min-width: 4px;
+}
+
+.kjb-md-tail {
+  position: sticky;
+  right: 0;
+  z-index: 5;
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 4px;
+  padding-left: 6px;
+  background: var(--kjb-surface);
+}
+
+.kjb-md-count {
+  margin-right: 6px;
+  color: var(--color-muted-foreground);
+  font-size: 11px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.kjb-md-modes {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  overflow: hidden;
+  border: 1px solid var(--kjb-border);
+  border-radius: 4px;
+}
+
+.kjb-md-modes button {
+  height: 22px;
+  padding: 0 7px;
+  border: 0;
+  background: transparent;
+  color: var(--color-muted-foreground);
+  font-size: 11px;
+  line-height: 22px;
+  cursor: pointer;
+}
+
+.kjb-md-modes button[data-active="true"] {
+  background: var(--kjb-blue-soft);
+  color: var(--kjb-blue);
+}
+
+.kjb-md-modes button + button {
+  border-left: 1px solid var(--kjb-border);
+}
+
+.kjb-md-color {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+}
+
+.kjb-md-color svg {
+  width: 13px !important;
+  height: 13px !important;
+}
+
+.kjb-md-color-bar {
+  display: block;
+  width: 13px;
+  height: 2px;
+  border-radius: 1px;
+}
+
+.kjb-md-pop {
+  position: relative;
+  display: inline-flex;
+}
+
+.kjb-md-color-panel {
+  position: absolute;
+  z-index: 45;
+  display: grid;
+  grid-template-columns: repeat(4, 18px);
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid var(--kjb-border);
+  border-radius: 6px;
+  background: var(--kjb-popover);
+  box-shadow: 0 6px 20px rgb(15 23 42 / 0.12);
+}
+
+.kjb-md-color-dot {
+  display: inline-flex;
+  width: 18px;
+  height: 18px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--kjb-border);
+  border-radius: 50%;
+  color: #fff;
+  cursor: pointer;
+}
+
+.kjb-md-color-dot[data-default="true"] {
+  background: linear-gradient(135deg, var(--kjb-surface) 45%, var(--kjb-red) 46%);
+}
+
+.kjb-md-color-dot[data-active="true"] {
+  outline: 2px solid var(--kjb-blue);
+  outline-offset: 1px;
+}
+
+.kjb-md-color-dot svg {
+  width: 11px;
+  height: 11px;
+  stroke-width: 3;
+}
+
+.kjb-md-surface {
+  position: relative;
+  display: flex;
+  min-height: 0;
+  flex: 1;
+}
+
+.kjb-md-input {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  flex: 1;
+  resize: none;
+  border: 0;
+  background: transparent;
+  padding: 12px 14px;
+  color: var(--color-foreground);
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 24px;
+  outline: none;
+}
+
+.kjb-md-input::placeholder {
+  color: var(--kjb-faint);
+}
+
+.kjb-md-preview {
+  width: 100%;
+  height: 100%;
+  overflow: auto;
+  padding: 12px 16px;
+}
+
+.kjb-md-preview .kjb-md {
+  font-size: 13px;
+}
+
+.kjb-md-panel {
+  position: absolute;
+  top: 46px;
+  left: 12px;
+  z-index: 40;
+  width: min(460px, calc(100% - 24px));
+  padding: 10px;
+  border: 1px solid var(--kjb-border);
+  border-radius: 8px;
+  background: var(--kjb-popover);
+  box-shadow: 0 10px 30px rgb(15 23 42 / 0.16);
+}
+
+/* Outline: a thin rail that expands on hover, like the QA platform drawer. */
+.kjb-md-outline {
+  position: absolute;
+  top: 12px;
+  right: 6px;
+  z-index: 20;
+  display: flex;
+  width: 22px;
+  flex-direction: column;
+  gap: 7px;
+  overflow: hidden;
+  border-radius: 6px;
+  padding: 8px 4px;
+  transition: width 140ms ease, padding 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
+}
+
+.kjb-md-outline:hover {
+  width: min(232px, calc(100% - 20px));
+  padding: 8px;
+  background: var(--kjb-surface);
+  box-shadow: 0 6px 22px rgb(15 23 42 / 0.13);
+}
+
+.kjb-md-outline-item {
+  display: flex;
+  height: 18px;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+}
+
+.kjb-md-outline-bar {
+  height: 2px;
+  flex-shrink: 0;
+  border-radius: 1px;
+  background: var(--kjb-strong-border);
+  transition: background-color 120ms ease;
+}
+
+.kjb-md-outline-item[data-active="true"] .kjb-md-outline-bar {
+  background: var(--kjb-blue);
+}
+
+.kjb-md-outline-item:hover .kjb-md-outline-bar {
+  background: var(--kjb-blue);
+}
+
+.kjb-md-outline-text {
+  display: none;
+  overflow: hidden;
+  color: var(--color-muted-foreground);
+  font-size: 12px;
+  line-height: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kjb-md-outline:hover .kjb-md-outline-text {
+  display: block;
+}
+
+.kjb-md-outline-item[data-active="true"] .kjb-md-outline-text {
+  color: var(--kjb-blue);
+}
+
+/*
+ * Below the modal's 1000px breakpoint the editor column is too narrow for the
+ * full toolbar. Wrap to a second row instead of hiding the overflow behind a
+ * scrollbar nobody can see.
+ */
+@media (max-width: 1048px) {
+  .kjb-md-toolbar {
+    height: auto;
+    min-height: 40px;
+    flex-wrap: wrap;
+    row-gap: 2px;
+    padding: 4px 6px;
+    overflow-x: visible;
+  }
+
+  .kjb-md-grow {
+    display: none;
+  }
+
+  .kjb-md-tail {
+    position: static;
+    margin-left: auto;
+  }
+}
+
+/* ---- Resizable list columns -------------------------------------------- */
+/*
+ * The first two columns (row actions + code) stay put while the table scrolls
+ * horizontally. Only the columns after them render a drag handle.
+ */
+.kjb-list-table {
+  table-layout: fixed;
+}
+
+.kjb-sticky-col {
+  position: sticky;
+  z-index: 5;
+  background: var(--kjb-surface);
+  transition: background-color 120ms ease;
+}
+
+.kjb-list-table thead .kjb-sticky-col {
+  z-index: 20;
+  background: var(--kjb-surface);
+}
+
+.kjb-table-row:hover .kjb-sticky-col {
+  background: var(--kjb-hover);
+}
+
+.kjb-table-row[data-selected="true"] .kjb-sticky-col {
+  background: var(--color-accent);
+}
+
+.kjb-sticky-edge {
+  box-shadow: inset -1px 0 0 var(--kjb-strong-border), 6px 0 10px -6px rgb(0 0 0 / 0.2);
+}
+
+.kjb-col-resizer {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 30;
+  width: 8px;
+  height: 100%;
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+}
+
+.kjb-col-resizer::after {
+  content: "";
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 50%;
+  width: 1px;
+  background: var(--kjb-blue);
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+.kjb-table-head:hover .kjb-col-resizer::after,
+.kjb-col-resizer:hover::after,
+.kjb-col-resizer:focus-visible::after,
+.kjb-col-resizer[data-active="true"]::after {
+  opacity: 1;
+}
+
+.kjb-col-resizer:hover,
+.kjb-col-resizer[data-active="true"] {
+  background: color-mix(in srgb, var(--kjb-blue) 8%, transparent);
+}
+
+.kjb-col-resizer:focus-visible {
+  outline: 2px solid var(--kjb-blue);
+  outline-offset: -2px;
+}
+
+/* Keep a narrow column's chips/dates inside their cell instead of bleeding into
+   the next one. Frozen cells keep their outer shadow. */
+.kjb-list-table th:not(.kjb-sticky-col),
+.kjb-list-table td:not(.kjb-sticky-col) {
+  overflow: hidden;
+}
+
+/* ---- Detail sheet: slide animation + floating close "ear" -------------- */
+/*
+ * Matches the KJB QA platform drawer: the panel slides in from the right in
+ * 300ms with antd's easing, the content fades in behind it, and the close
+ * button is a 32px circle straddling the drawer's left edge.
+ */
+.kjb-sheet-overlay[data-state="open"] {
+  animation: kjb-sheet-overlay-in 200ms ease-out;
+}
+
+.kjb-sheet-overlay[data-state="closed"] {
+  animation: kjb-sheet-overlay-out 300ms ease-in;
+}
+
+.kjb-sheet-content[data-state="open"] {
+  animation: kjb-sheet-slide-in 300ms cubic-bezier(0.78, 0.14, 0.15, 0.86);
+  will-change: transform;
+}
+
+.kjb-sheet-content[data-state="closed"] {
+  animation: kjb-sheet-slide-out 300ms cubic-bezier(0.78, 0.14, 0.15, 0.86);
+  will-change: transform;
+}
+
+.kjb-sheet-content[data-state="open"] .kjb-sheet-inner {
+  animation: kjb-sheet-inner-in 220ms ease-out;
+}
+
+@keyframes kjb-sheet-slide-in {
+  from { transform: translate3d(100%, 0, 0); }
+  to { transform: translate3d(0, 0, 0); }
+}
+
+@keyframes kjb-sheet-slide-out {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(100%, 0, 0); }
+}
+
+@keyframes kjb-sheet-overlay-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes kjb-sheet-overlay-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@keyframes kjb-sheet-inner-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.kjb-sheet-close {
+  position: absolute;
+  top: 100px;
+  left: 0;
+  z-index: 10;
+  display: flex;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--kjb-strong-border);
+  border-radius: 9999px;
+  background: var(--kjb-surface);
+  color: var(--kjb-sheet-close-fg);
+  box-shadow: 0 2px 8px rgb(29 33 41 / 0.14);
+  transform: translateX(-50%);
+  transition: color 150ms ease, background-color 150ms ease, box-shadow 150ms ease;
+}
+
+.kjb-sheet-close:hover {
+  color: var(--color-foreground);
+  background: var(--kjb-hover);
+  box-shadow: 0 3px 10px rgb(29 33 41 / 0.18);
+}
+
+.kjb-sheet-close:focus-visible {
+  outline: 2px solid var(--kjb-blue);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kjb-sheet-overlay[data-state="open"],
+  .kjb-sheet-overlay[data-state="closed"],
+  .kjb-sheet-content[data-state="open"],
+  .kjb-sheet-content[data-state="closed"],
+  .kjb-sheet-content[data-state="open"] .kjb-sheet-inner {
+    animation: none;
+  }
+}
+
+/* ---- Stacked detail layers (child push) -------------------------------- */
+/*
+ * Pushing a child does not replace the parent: the parent layer slides left by
+ * 300px (antd's push distance) while the child layer slides in from the right.
+ * Lower layers are visual previews only; the visible left strip still shows the
+ * parent's header/title, and clicking it returns one level.
+ */
+.kjb-sheet-stack {
+  position: relative;
+  height: 100%;
+  min-height: 0;
+}
+
+.kjb-sheet-layer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 100%;
+  background: var(--kjb-surface);
+  transition: left 360ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: left;
+}
+
+.kjb-sheet-layer[data-enter="true"] {
+  animation: kjb-sheet-layer-in 300ms cubic-bezier(0.78, 0.14, 0.15, 0.86);
+}
+
+.kjb-sheet-content {
+  box-shadow: -1px 0 0 var(--kjb-strong-border), -18px 0 36px -18px var(--kjb-sheet-shadow-color);
+}
+
+.kjb-sheet-layer[data-top="false"] {
+  cursor: pointer;
+  box-shadow: -1px 0 0 var(--kjb-strong-border), -12px 0 28px -18px var(--kjb-sheet-shadow-color);
+}
+
+.kjb-sheet-layer[data-stacked="true"],
+.kjb-sheet-layer-closing {
+  box-shadow: -1px 0 0 var(--kjb-strong-border), -18px 0 36px -18px var(--kjb-sheet-shadow-color);
+}
+
+.kjb-sheet-preview {
+  pointer-events: none;
+}
+
+.kjb-sheet-layer-closing {
+  pointer-events: none;
+  animation: kjb-sheet-layer-out 300ms cubic-bezier(0.78, 0.14, 0.15, 0.86);
+  will-change: transform;
+}
+
+@keyframes kjb-sheet-layer-in {
+  from { transform: translate3d(100%, 0, 0); }
+  to { transform: translate3d(0, 0, 0); }
+}
+
+@keyframes kjb-sheet-layer-out {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(100%, 0, 0); }
+}
+
+.kjb-crumb-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--color-muted-foreground);
+  font-size: 12px;
+  line-height: 18px;
+  cursor: pointer;
+  transition: color 120ms ease;
+}
+
+.kjb-crumb-back:hover {
+  color: var(--kjb-blue);
+}
+
+.kjb-child-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  margin-top: 32px;
+}
+
+.kjb-child-group-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  margin-bottom: 6px;
+}
+
+.kjb-child-caret {
+  display: inline-flex;
+  width: 20px;
+  height: 20px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  padding: 0;
+  color: var(--kjb-muted-fg);
+  cursor: pointer;
+}
+
+.kjb-child-caret:hover {
+  background: var(--kjb-chip);
+  color: var(--color-foreground);
+}
+
+.kjb-child-group-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-foreground);
+  white-space: nowrap;
+}
+
+.kjb-child-add {
+  display: inline-flex;
+  width: 18px;
+  height: 18px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--kjb-strong-border);
+  border-radius: 2px;
+  background: var(--kjb-surface);
+  color: var(--kjb-sheet-close-fg);
+  cursor: pointer;
+  transition: color 120ms ease, border-color 120ms ease, background-color 120ms ease;
+}
+
+.kjb-child-add:hover {
+  border-color: var(--kjb-blue);
+  background: var(--kjb-blue-soft);
+  color: var(--kjb-blue);
+}
+
+.kjb-child-add svg {
+  width: 12px !important;
+  height: 12px !important;
+  min-width: 12px;
+  flex: 0 0 12px;
+  stroke-width: 2.2;
+}
+
+.kjb-child-progress {
+  width: 140px;
+  height: 4px;
+  flex: 0 0 auto;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--kjb-chip);
+}
+
+.kjb-child-progress-bar {
+  height: 100%;
+  border-radius: 2px;
+  background: var(--kjb-blue);
+  transition: width 200ms ease;
+}
+
+.kjb-child-progress-text {
+  flex: 0 0 auto;
+  color: var(--color-muted-foreground);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.kjb-child-list {
+  overflow: hidden;
+  border: 1px solid var(--kjb-border);
+  border-radius: 4px;
+  background: var(--kjb-surface);
+  box-shadow: 0 1px 2px rgb(32 45 64 / 0.04), 0 2px 6px rgb(32 45 64 / 0.03);
+}
+
+.kjb-child-row {
+  display: flex;
+  height: 34px;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px 0 4px;
+  border-bottom: 1px solid var(--kjb-border);
+  background: var(--kjb-surface);
+  cursor: pointer;
+  transition: background-color 150ms ease;
+}
+
+.kjb-child-row:last-child {
+  border-bottom: none;
+}
+
+.kjb-child-row:hover {
+  background: var(--kjb-hover);
+}
+
+.kjb-child-row:focus-visible {
+  outline: 2px solid var(--kjb-blue);
+  outline-offset: -2px;
+}
+
+.kjb-child-row .kjb-tag {
+  flex: 0 0 auto;
+}
+
+.kjb-child-no {
+  flex: 0 0 auto;
+  color: var(--color-foreground);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.kjb-child-title {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  color: var(--color-foreground);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kjb-child-avatar {
+  display: inline-flex;
+  width: 24px;
+  height: 24px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--kjb-chip);
+  color: var(--color-muted-foreground);
+  font-size: 12px;
+}
+
+.kjb-child-more {
+  display: inline-flex;
+  width: 20px;
+  height: 20px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  padding: 0;
+  color: var(--kjb-muted-fg);
+  cursor: pointer;
+}
+
+.kjb-child-more:hover {
+  background: var(--kjb-chip);
+  color: var(--color-foreground);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kjb-sheet-layer {
+    transition: none;
+  }
+
+  .kjb-sheet-layer[data-enter="true"],
+  .kjb-sheet-layer-closing {
+    animation: none;
+  }
+}
+
+/* ---- Side sheet width drag handle -------------------------------------- */
+/*
+ * A 10px hot strip on the drawer's left edge. It sits below the close "ear"
+ * (z-index 10) so the ear still wins around top: 100px.
+ */
+.kjb-sheet-resizer {
+  position: absolute;
+  left: -5px;
+  top: 0;
+  bottom: 0;
+  z-index: 6;
+  width: 10px;
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+}
+
+.kjb-sheet-resizer::after {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: transparent;
+  transition: background-color 150ms ease;
+}
+
+.kjb-sheet-resizer:hover::after {
+  background: var(--kjb-strong-border);
+}
+
+.kjb-sheet-resizer[data-active="true"]::after {
+  background: var(--kjb-blue);
+}
+
+.kjb-sheet-resizer:focus-visible {
+  outline: 2px solid var(--kjb-blue);
+  outline-offset: -2px;
 }

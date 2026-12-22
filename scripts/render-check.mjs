@@ -151,6 +151,24 @@ createRoot(document.getElementById('host')).render(
 )
 await new Promise(resolve => setTimeout(resolve, 300))
 
+// The create modal opens from the page header and must render the wide
+// two-column form plus the Markdown toolbar.
+const createButton = [...document.querySelectorAll('button')].find(button => button.textContent.trim() === '新建')
+createButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+await new Promise(resolve => setTimeout(resolve, 200))
+const createDialog = document.querySelector('[role="dialog"]')?.innerHTML ?? ''
+const createChecks = {
+  'create dialog opens': createDialog.includes('创建需求'),
+  'create dialog title counter': createDialog.includes('0 / 200'),
+  'create dialog property rail': createDialog.includes('类型') && createDialog.includes('优先级') && createDialog.includes('截止日期'),
+  'create dialog actions': createDialog.includes('提交并继续创建') && createDialog.includes('取消'),
+  'create dialog editor': createDialog.includes('kjb-md-editor') && createDialog.includes('kjb-md-toolbar'),
+}
+const cancelButton = [...document.querySelectorAll('[role="dialog"] button')].find(button => button.textContent.trim() === '取消')
+cancelButton?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+await new Promise(resolve => setTimeout(resolve, 150))
+createChecks['create dialog closes'] = document.querySelector('[role="dialog"]') === null
+
 // Open the first row and let the detail panel load its record.
 const firstRow = document.querySelector('.kjb-table-row')
 firstRow?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
@@ -160,6 +178,7 @@ const html = document.getElementById('host').innerHTML
 const panel = document.querySelector('[role="dialog"]')?.innerHTML ?? ''
 const failed = document.getElementById('failed')?.textContent
 const checks = {
+  ...createChecks,
   'no render error': errors.length === 0 && failed === undefined,
   'table rendered': html.includes('<table'),
   'record title': html.includes('BOSS 端支持集团架构'),
@@ -174,10 +193,23 @@ const checks = {
   'detail title': panel.includes('BOSS 端支持集团架构'),
   'detail description': panel.includes('介绍清楚') && panel.includes('<strong>公司实力</strong>') && panel.includes('<li>共保比例</li>'),
   'detail rail': panel.includes('处理人') && panel.includes('开始日期') && panel.includes('创建于'),
-  'detail children': panel.includes('子事项') && panel.includes('1/2 已完成') && panel.includes('按时发斯蒂芬'),
+  'detail children': panel.includes('子需求') && panel.includes('0/1 已完成')
+    && panel.includes('1/1 已完成') && panel.includes('按时发斯蒂芬')
+    && panel.includes('官网总体框架设计') && panel.includes('kjb-child-row'),
   'row menu': html.includes('更多操作'),
   'no description heading': !panel.includes('>描述<'),
 }
+
+// Column resizing: the first two headers are frozen and carry no handle; every
+// later header does.
+const tableHeads = [...document.querySelectorAll('.kjb-list-table thead th')]
+checks['column resize handles'] = document.querySelectorAll('.kjb-col-resizer').length === 9
+checks['first two columns fixed'] = tableHeads[0]?.querySelector('.kjb-col-resizer') === null
+  && tableHeads[1]?.querySelector('.kjb-col-resizer') === null
+checks['title column resizable'] = tableHeads[2]?.querySelector('.kjb-col-resizer') !== null
+checks['frozen first columns'] = tableHeads[0]?.classList.contains('kjb-sticky-col') === true
+  && tableHeads[1]?.classList.contains('kjb-sticky-col') === true
+  && tableHeads[2]?.classList.contains('kjb-sticky-col') === true
 // The chevron expands the parent's children, then collapses them again.
 const toggle = document.querySelector('.kjb-tree-toggle')
 toggle?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
@@ -207,6 +239,12 @@ emptyRow?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
 await new Promise(resolve => setTimeout(resolve, 250))
 const emptyPanel = document.querySelector('[role="dialog"]')?.innerHTML ?? ''
 checks['empty description'] = emptyPanel.includes('暂无内容，点击编辑') && emptyPanel.includes('kjb-empty-desc')
+
+// Clicking the empty block opens the Markdown editor with its toolbar.
+document.querySelector('.kjb-empty-desc')?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+await new Promise(resolve => setTimeout(resolve, 150))
+const editorPanel = document.querySelector('[role="dialog"]')?.innerHTML ?? ''
+checks['inline editor has toolbar'] = editorPanel.includes('kjb-md-editor') && editorPanel.includes('加粗 Ctrl+B') && editorPanel.includes('预览')
 
 let ok = true
 for (const [name, pass] of Object.entries(checks)) {

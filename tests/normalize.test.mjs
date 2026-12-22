@@ -9,6 +9,7 @@ import {
   documentSummary,
   formatMention,
   matchesQuery,
+  normalizeCategories,
   normalizeDocument,
   normalizeMeta,
   normalizeWorkItem,
@@ -96,6 +97,13 @@ describe('documents', () => {
     assert.equal(stripMarkdown(doc.content), '标题 加粗 与 链接')
     assert.equal(documentSummary(doc).snippet, '标题 加粗 与 链接')
   })
+
+  it('uses the list summary without fetching the body', () => {
+    const doc = normalizeDocument({ id: 2, title: '物流险对接', categoryName: '平安', summary: '<p>出口&nbsp;保险</p>', content: null })
+    assert.equal(doc.summary, '<p>出口&nbsp;保险</p>')
+    assert.equal(documentSummary(doc).snippet, '出口 保险')
+    assert.equal(doc.content, '')
+  })
 })
 
 describe('dictionaries', () => {
@@ -109,6 +117,16 @@ describe('dictionaries', () => {
     assert.equal(dictLabel(dict.priorities, '1'), '紧急')
     assert.equal(dict.categories[0].label, '跨境堡')
     assert.equal(dict.itemTypes.length, 0)
+  })
+})
+
+describe('document categories', () => {
+  it('normalizes the separate doc-categories list', () => {
+    const rows = normalizeCategories([
+      { id: 1, name: '跨境堡', parentId: null },
+      { id: 2, name: '平安', parentId: 1 },
+    ])
+    assert.deepEqual(rows.map(row => [row.value, row.label]), [[1, '跨境堡'], [2, '平安']])
   })
 })
 

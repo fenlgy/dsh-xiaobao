@@ -36,13 +36,15 @@ const meta = {
     { value: 3, label: '中' },
     { value: 4, label: '低' },
   ],
-  categories: [
-    { value: 1, label: '资金管理' },
-    { value: 2, label: '信用模型' },
-    { value: 3, label: '会员' },
-    { value: 4, label: '跨境堡' },
-  ],
 }
+
+// `/meta` no longer carries document categories; they come from this list.
+const categories = [
+  { id: 1, name: '资金管理', parentId: null, docCount: 0 },
+  { id: 2, name: '信用模型', parentId: null, docCount: 0 },
+  { id: 3, name: '会员', parentId: null, docCount: 0 },
+  { id: 4, name: '跨境堡', parentId: null, docCount: 0 },
+]
 
 const seedWorkItems = [
   {
@@ -273,11 +275,12 @@ function publicWorkItem(item, { withDescription = true, withChildren = false } =
 }
 
 function publicDocument(doc, { withContent = false } = {}) {
-  const category = meta.categories.find(row => row.value === doc.categoryId)
+  const category = categories.find(row => row.id === doc.categoryId)
   return {
     ...doc,
     content: withContent ? doc.content : undefined,
-    categoryName: category?.label,
+    summary: withContent ? undefined : String(doc.content ?? '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80),
+    categoryName: category?.name,
     statusLabel: doc.status,
     changeNote: doc.changeNote,
     history: withContent ? doc.history : undefined,
@@ -298,6 +301,7 @@ const server = createServer(async (req, res) => {
   try {
     // ---- meta -------------------------------------------------------------
     if (path === '/api/open/v1/meta' && req.method === 'GET') return ok(res, meta)
+    if (path === '/api/open/v1/doc-categories' && req.method === 'GET') return ok(res, categories)
 
     // ---- work items -------------------------------------------------------
     if (path === '/api/open/v1/work-items') {
@@ -373,8 +377,8 @@ const server = createServer(async (req, res) => {
       return fail(res, 405, 'method not allowed')
     }
 
-    // ---- PRD documents ----------------------------------------------------
-    if (path === '/api/open/v1/prd-documents') {
+    // ---- documents --------------------------------------------------------
+    if (path === '/api/open/v1/doc-documents') {
       if (req.method === 'GET') {
         let rows = [...documents]
         const categoryId = numParam(url.searchParams, 'categoryId')
@@ -394,7 +398,7 @@ const server = createServer(async (req, res) => {
         const errors = {}
         if (typeof payload.title !== 'string' || payload.title.trim() === '') errors.title = 'title is required'
         if (payload.categoryId === undefined) errors.categoryId = 'categoryId is required'
-        else if (!meta.categories.some(row => row.value === payload.categoryId)) errors.categoryId = 'unknown categoryId'
+        else if (!categories.some(row => row.id === payload.categoryId)) errors.categoryId = 'unknown categoryId'
         if (Object.keys(errors).length > 0) return fail(res, 400, 'invalid document', { errors })
         const id = String(200 + documents.length + 1)
         const now = new Date().toISOString()
@@ -415,7 +419,7 @@ const server = createServer(async (req, res) => {
       return fail(res, 405, 'method not allowed')
     }
 
-    const docMatch = /^\/api\/open\/v1\/prd-documents\/([^/]+)$/.exec(path)
+    const docMatch = /^\/api\/open\/v1\/doc-documents\/([^/]+)$/.exec(path)
     if (docMatch) {
       const id = decodeURIComponent(docMatch[1])
       const index = documents.findIndex(row => row.id === id)
@@ -425,7 +429,7 @@ const server = createServer(async (req, res) => {
       if (!requireWrite(res, key)) return
       if (req.method === 'PUT') {
         const payload = await readBody(req)
-        if (payload.categoryId !== undefined && !meta.categories.some(row => row.value === payload.categoryId)) {
+        if (payload.categoryId !== undefined && !categories.some(row => row.id === payload.categoryId)) {
           return fail(res, 400, 'unknown categoryId', { errors: { categoryId: 'unknown categoryId' } })
         }
         const { changeNote, ...changes } = payload

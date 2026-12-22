@@ -26,6 +26,7 @@ function createFakeCtx() {
   const listeners = new Map()
   const effects = []
   const services = new Map()
+  const rpcHandlers = new Map()
 
   const ctx = {
     logger: () => ({ info() {}, warn() {}, debug() {}, error() {} }),
@@ -78,9 +79,17 @@ function createFakeCtx() {
       async set() {},
       async unset() {},
     },
+    connection: {
+      rpc: {
+        handle(channel, handler) {
+          rpcHandlers.set(channel, handler)
+          return () => { rpcHandlers.delete(channel) }
+        },
+      },
+    },
   }
-  for (const name of ['tools', 'systemPrompt', 'webServer', 'credentials']) services.set(name, ctx[name])
-  return { ctx, tools, routes, sections, listeners, effects }
+  for (const name of ['tools', 'systemPrompt', 'webServer', 'credentials', 'connection']) services.set(name, ctx[name])
+  return { ctx, tools, routes, sections, listeners, effects, rpcHandlers }
 }
 
 /** Build a readable mock request for the route handler. */
@@ -151,6 +160,7 @@ describe('registration', () => {
   it('registers a prefix route and injects the page token and origin', () => {
     assert.equal(route.kind, 'prefix')
     assert.equal(route.path, '/kjb')
+    assert.equal(route.auth, 'anonymous', 'DSH authenticates web routes by default')
     assert.equal(typeof token, 'string')
     assert.ok(token.length > 20)
     const table = []
@@ -161,6 +171,16 @@ describe('registration', () => {
 })
 
 describe('bridge route', () => {
+  it('registers an authenticated RPC bridge for the desktop shell', async () => {
+    const handler = fake.rpcHandlers.get('/kjb-rpc')
+    assert.equal(typeof handler, 'function')
+    const result = await handler('request', { method: 'GET', path: '/settings' }, new AbortController().signal, {})
+    assert.equal(result.ok, true)
+    assert.equal(result.value.status, 200)
+    assert.equal(result.value.payload.ok, true)
+    assert.equal(result.value.payload.data.settings.baseUrl, BASE)
+  })
+
   it('rejects a request without the token', async () => {
     const response = await callRoute({ headers: { 'x-kjb-plugin-token': 'wrong' } })
     assert.equal(response.status, 403)

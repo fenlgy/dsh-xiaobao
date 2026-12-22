@@ -69,12 +69,32 @@ export function bridgeBases() {
 let activeBase
 
 /**
+ * Authenticated transport set by the client plugin when DSH's connection RPC is
+ * available. Desktop pages cannot fetch the Host's HTTP bridge directly: DSH
+ * rejects the dsh-app://app Origin before the route runs. The RPC path uses the
+ * same authenticated connection transport as the rest of the Harness UI.
+ */
+let rpcInvoker
+
+/** Install the RPC bridge transport (client plugin lifecycle owns the cleanup). */
+export function setBridgeInvoker(invoker) {
+  rpcInvoker = invoker
+}
+
+/** Remove the RPC bridge transport. */
+export function clearBridgeInvoker() {
+  rpcInvoker = undefined
+}
+
+/**
  * Call one bridge endpoint, trying each candidate root until one answers.
  * A network failure moves to the next candidate; an HTTP failure stops.
  * @param {string} path - path after `/kjb`, e.g. `/items/work-item`.
  * @param {{method?: string, query?: Record<string, unknown>, body?: unknown}} [options]
  */
-export async function api(path, { method = 'GET', query, body } = {}) {
+export async function api(path, options = {}) {
+  if (rpcInvoker !== undefined) return rpcInvoker(path, options)
+  const { method = 'GET', query, body } = options
   const token = bridgeToken()
   const headers = { accept: 'application/json' }
   if (token !== undefined) headers[TOKEN_HEADER] = token
@@ -187,7 +207,7 @@ export function describeFailure(error, t) {
     }
     if (error.code === 'cross_origin') return error.message
     if (error.code === 'config' || error.status === 409) return t('errorNotConfigured')
-    // Permission failures carry KJB's own explanation (`该 API Key 没有 prd:read 权限`).
+    // Permission failures carry KJB's own explanation (the document-read scope message).
     if (error.code === 'unauthorized' || error.code === 'forbidden') return error.message
     if (error.code === 'not_found') return error.message
     if (error.code === 'timeout') return t('errorTimeout')

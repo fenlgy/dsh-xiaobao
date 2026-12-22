@@ -14,11 +14,12 @@ future change stays local.
 | POST | `/api/open/v1/work-items` | Create, returns id and code | read-write |
 | PUT | `/api/open/v1/work-items/{id}` | Partial update | read-write |
 | DELETE | `/api/open/v1/work-items/{id}` | Delete | read-write |
-| GET | `/api/open/v1/prd-documents` | Paged document list (no body) | document read |
-| GET | `/api/open/v1/prd-documents/{id}` | Document detail including body | document read |
-| POST | `/api/open/v1/prd-documents` | Create; `title` + `categoryId` required | document write |
-| PUT | `/api/open/v1/prd-documents/{id}` | Partial update; `changeNote` goes to history | document write |
-| DELETE | `/api/open/v1/prd-documents/{id}` | Delete | document write |
+| GET | `/api/open/v1/doc-categories` | Document category list (get the id before creating) | document read |
+| GET | `/api/open/v1/doc-documents` | Paged document list (no body, includes `categoryName`) | document read |
+| GET | `/api/open/v1/doc-documents/{id}` | Document detail including body and `categoryName` | document read |
+| POST | `/api/open/v1/doc-documents` | Create; `title` + `categoryId` required | document write |
+| PUT | `/api/open/v1/doc-documents/{id}` | Partial update; `changeNote` goes to history | document write |
+| DELETE | `/api/open/v1/doc-documents/{id}` | Delete | document write |
 
 ## Authentication
 
@@ -76,15 +77,20 @@ accepts several spellings, but these are the authoritative ones:
   category, categoryLabel }] }, …]` — **statuses are nested per work-item type**
   and the ids overlap across types (11 = 需求待规划, 21 = 任务待办). Always resolve
   a label through the record's own type. `data.priorities = [{code,label}]`.
-  There is **no document-category dictionary** in `meta`; the page derives
-  categories from the document rows it has seen.
+- **Document categories**: `/meta` does not include categories. The separate
+  `GET /doc-categories` returns an array `[{ id, name, parentId, docCount, … }]`;
+  the plugin merges those into `meta.categories` (mapping `id`→`value`,
+  `name`→`label`). A key without document read may receive 403 there; work-item
+  dictionaries still load and the plugin falls back to categories seen on
+  document rows / a manual category id.
 - **Detail by human code is not supported**: `GET /work-items/REQ-166` answers
   HTTP 500. The plugin resolves a code by searching first and then fetching the
   numeric id.
-- **Documents**: a key without `prd:read` gets `403 {"code":403,"message":"该 API
-  Key 没有 prd:read 权限"}`. Document detail bodies and the category list could
-  not be confirmed with the available key; the plugin keeps the tolerant
-  `content`/`markdown`/`body` reader and accepts a manual category id.
+- **Documents**: the list returns `content: null`, `summary`, and `categoryName`;
+  the detail endpoint returns `content`. The plugin uses `summary` for list
+  snippets and still accepts `markdown`/`body` as tolerances. A key without
+  document read gets 403 (the server wording may be `该 API Key 没有 prd:read
+  权限` or a document-scope message).
 
 ### Key permissions
 
@@ -94,10 +100,10 @@ Create the key with the scopes the plugin is meant to use:
 | --- | --- |
 | work-item read | lists, search, `@` menu, `kjb_search` / `kjb_get` |
 | work-item write | `kjb_create` / `kjb_update` for requirements |
-| `prd:read` | the 文档 tab and `kjb_search` document results |
-| `prd:write` | creating and updating PRD documents |
+| 文档读 | the 文档 tab, `/doc-categories`, and `kjb_search` document results |
+| 文档写 | creating, updating and deleting documents |
 
-A key without `prd:read` still works for work items; the 文档 tab and the
+A key without 文档读 still works for work items; the 文档 tab and the
 connection test report KJB's own 403 message.
 
 ## Local mock

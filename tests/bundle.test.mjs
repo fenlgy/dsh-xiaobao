@@ -53,8 +53,15 @@ function createFakeCtx() {
     },
     uiConversation: { userText: { register(rule) { calls.rules.push(rule); return () => {} } } },
     uiWorkspace: { startSession() {} },
+    connection: {
+      rpc: {
+        async call(channel, endpoint, payload) {
+          return { ok: false, error: { code: 'test', message: `${channel}/${endpoint}` } }
+        },
+      },
+    },
   }
-  for (const name of ['inputTriggers', 'uiConversation', 'uiWorkspace']) services.set(name, ctx[name])
+  for (const name of ['inputTriggers', 'uiConversation', 'uiWorkspace', 'connection']) services.set(name, ctx[name])
   return ctx
 }
 
@@ -80,7 +87,7 @@ describe('browser bundle', () => {
       throw new Error(`unexpected require(${name})`)
     })
     assert.equal(plugin.name, 'dsh-xiaobao')
-    assert.deepEqual(plugin.inject, ['slots', 'locale', 'uiWorkspace'])
+    assert.deepEqual(plugin.inject, ['slots', 'locale', 'uiWorkspace', 'connection'])
     plugin.apply(createFakeCtx())
 
     const main = calls.slots.find(entry => entry.name === 'main')

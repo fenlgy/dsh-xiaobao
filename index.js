@@ -178,20 +178,20 @@ export function apply(ctx, config = {}) {
 
   // ---- browser bridge -----------------------------------------------------
 
-  ctx.inject(['webServer'], (webCtx) => {
-    const bridge = createBridge({
-      ops,
-      token,
-      status,
-      readSettings: () => effectiveSettings(rowConfig),
-      writeSettings: (values) => {
-        writeSettings(values)
-        ops.invalidate()
-      },
-      saveKey: (value) => saveKey(effectiveSettings(rowConfig).apiKeyEnv, value),
-      clearKey: () => clearKey(effectiveSettings(rowConfig).apiKeyEnv),
-    })
+  const bridge = createBridge({
+    ops,
+    token,
+    status,
+    readSettings: () => effectiveSettings(rowConfig),
+    writeSettings: (values) => {
+      writeSettings(values)
+      ops.invalidate()
+    },
+    saveKey: (value) => saveKey(effectiveSettings(rowConfig).apiKeyEnv, value),
+    clearKey: () => clearKey(effectiveSettings(rowConfig).apiKeyEnv),
+  })
 
+  ctx.inject(['webServer'], (webCtx) => {
     webCtx.effect(() => webCtx.on('webserver/index-inject', (table) => {
       table.push({
         kind: 'global',
@@ -203,6 +203,11 @@ export function apply(ctx, config = {}) {
     webCtx.effect(() => webCtx.webServer.register({
       kind: 'prefix',
       path: BRIDGE_PREFIX,
+      // DSH 0.2.2-rc.2+ defaults every web route to authenticated. The bridge
+      // is called from the plugin page with its own per-process token and has
+      // its own origin + token checks, so it must stay reachable anonymously;
+      // without this every /kjb request returns 401 before the handler runs.
+      auth: 'anonymous',
       handler: async (req, res) => {
         const url = new URL(req.url ?? '/', 'http://127.0.0.1')
         const sub = url.pathname.slice(BRIDGE_PREFIX.length) || '/'
@@ -293,6 +298,43 @@ export function apply(ctx, config = {}) {
     } catch {
       /* getOrigin throws before the listener has a port; not worth a warning. */
     }
+  })
+
+  // ---- authenticated connection RPC bridge -------------------------------
+  //
+  // DSH's desktop page runs on dsh-app://app. Its raw HTTP fetches are refused
+  // by the Host/Origin fence before reaching any route handler (0.3 rejects
+  // every non-http(s) Origin even for anonymous routes), so the page must use
+  // the same authenticated connection transport as the Harness client. The
+  // HTTP route above stays for served-web deployments and diagnostics; this
+  // channel is the desktop-safe path.
+  ctx.inject(['connection', 'webServer'], (connectionCtx) => {
+    connectionCtx.effect(() => connectionCtx.connection.rpc.handle('/kjb-rpc', async (endpoint, payload) => {
+      if (endpoint !== 'request') {
+        return { ok: false, error: { code: 'not_found', message: `unknown bridge endpoint ${endpoint}`, details: {} } }
+      }
+      const method = String(payload?.method ?? 'GET').toUpperCase()
+      const path = typeof payload?.path === 'string' && payload.path.startsWith('/') ? payload.path : '/'
+      const searchParams = new URLSearchParams()
+      for (const [name, value] of Object.entries(payload?.query ?? {})) {
+        if (value === undefined || value === null || value === '') continue
+        searchParams.set(name, String(value))
+      }
+      const response = await bridge.handle({
+        method,
+        pathname: path,
+        searchParams,
+        headers: { [TOKEN_HEADER]: token },
+        body: payload?.body,
+      })
+      let parsed
+      try {
+        parsed = JSON.parse(response.body)
+      } catch {
+        parsed = { ok: false, error: { code: 'internal', message: 'invalid bridge response' } }
+      }
+      return { ok: true, value: { status: response.status, payload: parsed } }
+    }), 'kjb: rpc bridge')
   })
 
   log?.info?.(`kjb: host ready v${VERSION}`)

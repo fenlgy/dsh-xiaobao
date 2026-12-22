@@ -1,15 +1,15 @@
 import * as React from 'react'
 import {
-  Bug,
   CheckCircle2,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   ClipboardList,
   CornerDownRight,
   FileText,
-  Layers,
-  Lightbulb,
   Loader2,
+  List,
+  User,
   Copy,
   MoreVertical,
   Pencil,
@@ -18,17 +18,18 @@ import {
   RefreshCw,
   Search,
   Settings2,
-  SquareCheck,
   Trash2,
   XCircle,
 } from 'lucide-react'
-import { marked } from 'marked'
-import DOMPurify from 'dompurify'
 import { api, describeFailure, mentionFor, relativeTime } from './core.js'
 import { cn } from './utils.js'
+import { Markdown } from './markdown.jsx'
+import { MarkdownEditor } from './components/markdown-editor.jsx'
+import { TypeIcon } from './components/type-icon.jsx'
+import { RecordDialog } from './components/record-dialog.jsx'
+import { ColumnResizer } from './components/column-resizer.jsx'
 import { Button } from './components/ui/button.jsx'
 import { Input } from './components/ui/input.jsx'
-import { Textarea } from './components/ui/textarea.jsx'
 import { Label } from './components/ui/label.jsx'
 import { Checkbox } from './components/ui/checkbox.jsx'
 import { Skeleton } from './components/ui/skeleton.jsx'
@@ -72,17 +73,6 @@ import {
   DropdownMenuTrigger,
 } from './components/ui/dropdown-menu.jsx'
 
-marked.use({ gfm: true, breaks: true })
-// DOMPurify degrades to a no-op outside a DOM (Node tests), so guard the hook.
-if (typeof DOMPurify.addHook === 'function') {
-  DOMPurify.addHook('afterSanitizeAttributes', node => {
-    if (node.tagName === 'A') {
-      node.setAttribute('target', '_blank')
-      node.setAttribute('rel', 'noopener noreferrer')
-    }
-  })
-}
-
 /**
  * Order one page of work items so every child follows its parent, with a
  * `depth` the row uses for indentation. Children stay hidden until their
@@ -120,32 +110,64 @@ function arrangeWorkItems(items, expanded) {
   return ordered
 }
 
-/** Rendered Markdown from KJB bodies, sanitized before it reaches the DOM. */
-function Markdown({ text }) {
-  const html = React.useMemo(
-    () => DOMPurify.sanitize(marked.parse(String(text ?? '')), { USE_PROFILES: { html: true } }),
-    [text],
-  )
-  return <div className="kjb-md" dangerouslySetInnerHTML={{ __html: html }} />
-}
-
 /** Radix Select cannot carry an empty string as an item value. */
 const ALL = '__all__'
 const PAGE_SIZE = 20
+const PUSH_DISTANCE = 300
+const COLUMN_WIDTHS_KEY = 'kjb:column-widths:v1'
+const TITLE_COLUMN_MIN = 240
+
+/**
+ * Column model for the two lists. The first three columns (actions, code and
+ * title) are frozen and never get a resize handle. The title is also the only
+ * flexible column: it absorbs the leftover width, so the table always fills the
+ * card, while every column after it is resizable.
+ */
+const COLUMNS = {
+  'work-item': [
+    { key: 'menu', width: 40, fixed: true, sticky: true, headClassName: 'pl-3 pr-0', cellClassName: 'pl-3 pr-0' },
+    { key: 'code', width: 96, fixed: true, sticky: true, label: 'colCode', cellClassName: 'kjb-id' },
+    { key: 'title', label: 'colTitle', width: null, min: TITLE_COLUMN_MIN, max: 900, sticky: true, resizable: true },
+    { key: 'priority', label: 'colPriority', width: 84, min: 64, max: 220, resizable: true },
+    { key: 'status', label: 'colStatus', width: 96, min: 72, max: 220, resizable: true },
+    { key: 'owner', label: 'colOwner', width: 120, min: 96, max: 280, resizable: true },
+    { key: 'creator', label: 'colCreator', width: 120, min: 96, max: 280, resizable: true },
+    { key: 'iteration', label: 'colIteration', width: 130, min: 90, max: 300, resizable: true, cellClassName: 'text-[13px] text-[var(--color-muted-foreground)]' },
+    { key: 'due', label: 'colDue', width: 176, min: 150, max: 280, resizable: true },
+    { key: 'created', label: 'colCreated', width: 140, min: 130, max: 260, resizable: true, cellClassName: 'kjb-time' },
+    { key: 'updated', label: 'colUpdated', width: 140, min: 130, max: 260, resizable: true, cellClassName: 'kjb-time' },
+  ],
+  document: [
+    { key: 'menu', width: 40, fixed: true, sticky: true, headClassName: 'pl-3 pr-0', cellClassName: 'pl-3 pr-0' },
+    { key: 'code', width: 96, fixed: true, sticky: true, label: 'colDocId', cellClassName: 'kjb-id' },
+    { key: 'title', label: 'colTitle', width: null, min: TITLE_COLUMN_MIN, max: 900, sticky: true, resizable: true },
+    { key: 'category', label: 'colCategory', width: 120, min: 90, max: 280, resizable: true, cellClassName: 'text-[13px] text-[var(--color-muted-foreground)]' },
+    { key: 'status', label: 'colStatus', width: 96, min: 72, max: 220, resizable: true },
+    { key: 'creator', label: 'colCreator', width: 120, min: 96, max: 280, resizable: true },
+    { key: 'updated', label: 'colUpdated', width: 140, min: 130, max: 260, resizable: true, cellClassName: 'kjb-time' },
+  ],
+}
+
+/** Widths saved by an earlier session, if the browser allows local storage. */
+function readColumnWidths() {
+  if (typeof window === 'undefined') return {}
+  try {
+    const raw = window.localStorage.getItem(COLUMN_WIDTHS_KEY)
+    const parsed = raw === null ? {} : JSON.parse(raw)
+    return parsed !== null && typeof parsed === 'object' ? parsed : {}
+  } catch {
+    return {}
+  }
+}
+
+/** Keep a saved value inside its column's allowed range. */
+function columnWidth(column, widths) {
+  const saved = widths?.[column.key]
+  if (typeof saved !== 'number' || !Number.isFinite(saved)) return column.width ?? undefined
+  return Math.max(column.min ?? 48, Math.min(column.max ?? 600, Math.round(saved)))
+}
 
 // ---- Coding-like presentation ---------------------------------------------
-
-/** Colored type glyph shown before the title. */
-function TypeIcon({ itemType }) {
-  const spec = {
-    10: { Icon: Lightbulb, color: 'var(--kjb-blue)' },
-    20: { Icon: SquareCheck, color: 'var(--kjb-green)' },
-    30: { Icon: Bug, color: 'var(--kjb-red)' },
-    40: { Icon: Layers, color: 'var(--kjb-orange)' },
-    50: { Icon: CornerDownRight, color: 'var(--color-muted-foreground)' },
-  }[String(itemType)] ?? { Icon: ClipboardList, color: 'var(--color-muted-foreground)' }
-  return <spec.Icon className="size-4 shrink-0" style={{ color: spec.color }} strokeWidth={1.8} />
-}
 
 /** Priority chip: urgent red, high orange, medium/low gray. */
 function PriorityTag({ value, label }) {
@@ -215,6 +237,65 @@ function DueBadge({ value }) {
     ? value
     : `${date.getFullYear()}年${date.getMonth() + 1}月${date.getDate()}日截止`
   return <span className="kjb-due" data-overdue={date.getTime() < Date.now() ? 'true' : 'false'}>{text}</span>
+}
+
+/** Title cell shared by both lists: tree affordance, type icon, title, badges. */
+function TitleCell({ row, tab, expanded, onToggle, onOpen, t }) {
+  const open = expanded.has(String(row.id))
+  return (
+    <div className="flex min-w-0 items-center gap-2" style={{ paddingLeft: (row.depth ?? 0) * 20 }}>
+      {row.depth > 0 ? (
+        <CornerDownRight className="size-3.5 shrink-0 text-[var(--color-muted-foreground)]" aria-hidden="true" />
+      ) : null}
+      {tab === 'work-item' && row.hasChildren ? (
+        <button
+          type="button"
+          className="kjb-tree-toggle"
+          aria-expanded={open ? 'true' : 'false'}
+          aria-label={open ? t('collapseChildren') : t('expandChildren')}
+          onClick={event => {
+            event.stopPropagation()
+            onToggle(String(row.id))
+          }}
+        >
+          <ChevronRight className={cn('size-4 transition-transform', open && 'rotate-90')} />
+        </button>
+      ) : tab === 'work-item' ? (
+        <span className="kjb-tree-spacer" aria-hidden="true" />
+      ) : null}
+      <TypeIcon itemType={row.itemType} />
+      <span className="truncate text-[13px] font-medium">{row.title}</span>
+      {Number(row.childCount) > 0 ? (
+        <span className="kjb-tag kjb-tag-gray shrink-0" title={t('childItems')}>
+          {t('childCount', { done: row.doneChildCount ?? 0, total: row.childCount })}
+        </span>
+      ) : null}
+      {Number(row.parentId) > 0 && !row.depth ? (
+        <button
+          type="button"
+          className="kjb-parent-link shrink-0"
+          title={row.parentTitle || undefined}
+          onClick={event => {
+            event.stopPropagation()
+            onOpen({ kind: 'work-item', id: row.parentId, title: row.parentTitle || '' })
+          }}
+        >
+          {t('parentChip', { code: row.parentCode || `#${row.parentId}` })}
+        </button>
+      ) : null}
+    </div>
+  )
+}
+
+/** Owner/creator cell with a deterministic avatar and a truncating name. */
+function PersonCell({ name }) {
+  if (!name) return <span className="text-xs text-[var(--color-muted-foreground)]">—</span>
+  return (
+    <span className="flex min-w-0 items-center gap-1.5 text-[13px]">
+      <Avatar name={name} />
+      <span className="truncate">{name}</span>
+    </span>
+  )
 }
 
 /** Debounce a value; used by the search box. */
@@ -292,14 +373,33 @@ export function KjbApp({ env }) {
   const [meta, setMeta] = React.useState({ itemTypes: [], statuses: [], priorities: [], categories: [] })
   const [seenCategories, setSeenCategories] = React.useState([])
   const [statusInfo, setStatusInfo] = React.useState(undefined)
-  const [detail, setDetail] = React.useState(undefined)
+  const [detailStack, setDetailStack] = React.useState([])
+  const detail = detailStack[detailStack.length - 1]
   const [detailOpen, setDetailOpen] = React.useState(false)
   const [detailLoading, setDetailLoading] = React.useState(false)
+  const [openingChildId, setOpeningChildId] = React.useState(undefined)
+  const [closingDetail, setClosingDetail] = React.useState(undefined)
+  const closingTimer = React.useRef(undefined)
+
+  React.useEffect(() => () => clearTimeout(closingTimer.current), [])
   const [dialog, setDialog] = React.useState(undefined)
   const [deleteOpen, setDeleteOpen] = React.useState(false)
   const [deleteTarget, setDeleteTarget] = React.useState(undefined)
   const [toast, setToast] = React.useState(undefined)
   const [expanded, setExpanded] = React.useState(() => new Set())
+  const [columnWidths, setColumnWidths] = React.useState(readColumnWidths)
+
+  React.useEffect(() => {
+    if (typeof window === 'undefined') return undefined
+    const timer = setTimeout(() => {
+      try {
+        window.localStorage.setItem(COLUMN_WIDTHS_KEY, JSON.stringify(columnWidths))
+      } catch {
+        /* private mode / storage disabled: resizing still works for this session */
+      }
+    }, 200)
+    return () => clearTimeout(timer)
+  }, [columnWidths])
 
   const keyword = useDebounced(query)
   const notify = React.useCallback((text, kind = 'ok') => setToast({ text, kind }), [])
@@ -391,16 +491,87 @@ export function KjbApp({ env }) {
   const openRecord = React.useCallback(async row => {
     setDetailOpen(true)
     setDetailLoading(true)
-    setDetail({ kind: row.kind, id: row.id, title: row.title })
+    clearTimeout(closingTimer.current)
+    setClosingDetail(undefined)
+    setDetailStack([{ kind: row.kind, id: row.id, title: row.title }])
     try {
-      setDetail(await api(`/items/${row.kind}/${encodeURIComponent(row.id)}`))
+      setDetailStack([await api(`/items/${row.kind}/${encodeURIComponent(row.id)}`)])
     } catch (error) {
       notify(describeFailure(error, t), 'error')
       setDetailOpen(false)
+      setDetailStack([])
     } finally {
       setDetailLoading(false)
     }
   }, [notify, t])
+
+  /** Replace the record at the top of the detail stack. */
+  const setTopDetail = React.useCallback(next => {
+    setDetailStack(stack => (stack.length === 0 ? (next === undefined ? [] : [next]) : [...stack.slice(0, -1), next]))
+  }, [])
+
+  /** Clicking a child row pushes its detail on top of the parent. */
+  const openChild = React.useCallback(async child => {
+    const id = child?.id
+    if (id === undefined || id === null) return
+    setOpeningChildId(String(id))
+    try {
+      const data = await api(`/items/work-item/${encodeURIComponent(id)}`)
+      clearTimeout(closingTimer.current)
+      setClosingDetail(undefined)
+      setDetailStack(stack => [...stack, data])
+    } catch (error) {
+      notify(describeFailure(error, t), 'error')
+    } finally {
+      setOpeningChildId(undefined)
+    }
+  }, [notify, t])
+
+  /** Close/back from a stacked child: return to the parent and refresh it. */
+  const popDetail = React.useCallback(async () => {
+    const stack = detailStack
+    if (stack.length <= 1) {
+      setDetailOpen(false)
+      return
+    }
+    const parent = stack[stack.length - 2]
+    const top = stack[stack.length - 1]
+    setClosingDetail(top)
+    clearTimeout(closingTimer.current)
+    closingTimer.current = setTimeout(() => setClosingDetail(undefined), 320)
+    setDetailStack(stack.slice(0, -1))
+    if (parent?.kind === undefined || parent?.item?.id === undefined) return
+    try {
+      const data = await api(`/items/${parent.kind}/${encodeURIComponent(parent.item.id)}`)
+      setDetailStack(current => (
+        current.length > 0
+        && String(current[current.length - 1].item?.id) === String(parent.item.id)
+          ? [...current.slice(0, -1), data]
+          : current
+      ))
+    } catch {
+      /* keep the parent already in the stack if the refresh fails */
+    }
+  }, [detailStack])
+
+  const handleDetailOpenChange = React.useCallback(next => {
+    if (next) {
+      setDetailOpen(true)
+      return
+    }
+    if (detailStack.length > 1) {
+      void popDetail()
+      return
+    }
+    setDetailOpen(false)
+  }, [detailStack.length, popDetail])
+
+  /** `+` in a child group: create a work item under the current record. */
+  const createChild = React.useCallback(itemType => {
+    const parent = detail?.item
+    if (parent?.id === undefined) return
+    setDialog({ mode: 'create', parentId: parent.id, itemType })
+  }, [detail])
 
   const quote = React.useCallback(row => {
     const text = mentionFor(row.kind, row.id, row.title)
@@ -416,32 +587,60 @@ export function KjbApp({ env }) {
     }
   }, [ctx, notify, t])
 
-  const submitRecord = React.useCallback(async values => {
+  const submitRecord = React.useCallback(async (values, options = {}) => {
     if (dialog?.mode === 'create') {
-      const data = await api(`/items/${tab}`, { method: 'POST', body: values })
+      const parentId = dialog.parentId
+      const kind = parentId === undefined ? tab : 'work-item'
+      const body = parentId === undefined ? values : { ...values, parentId }
+      await api(`/items/${kind}`, { method: 'POST', body })
+      setReload(value => value + 1)
+
+      // A child created from a detail keeps the sheet open and refreshes the
+      // parent so the new child (and group progress) appears immediately.
+      if (parentId !== undefined) {
+        const parent = detail
+        if (parent?.kind !== undefined && parent?.item?.id !== undefined) {
+          try {
+            const data = await api(`/items/${parent.kind}/${encodeURIComponent(parent.item.id)}`)
+            setTopDetail(data)
+          } catch {
+            /* the child exists; a failed parent refresh should not hide it */
+          }
+        }
+        if (options.continueCreate === true) {
+          notify(t('createdContinue'))
+          return
+        }
+        setDialog(undefined)
+        notify(t('childCreated'))
+        return
+      }
+
+      if (options.continueCreate === true) {
+        // Keep the dialog open, as the create modal's second button promises.
+        notify(t('createdContinue'))
+        return
+      }
       setDialog(undefined)
       notify(t('created'))
-      setReload(value => value + 1)
-      setDetailOpen(true)
-      setDetail(data)
     } else {
       const kind = detail?.kind ?? tab
       const id = detail?.item?.id
       const data = await api(`/items/${kind}/${encodeURIComponent(id)}`, { method: 'PUT', body: values })
       setDialog(undefined)
       notify(t('updated'))
-      setDetail(data)
+      setTopDetail(data)
       setReload(value => value + 1)
     }
-  }, [dialog, tab, detail, notify, t])
+  }, [dialog, tab, detail, notify, setTopDetail, t])
 
   const patchRecord = React.useCallback(async fields => {
     const record = detail
     if (record === undefined) throw new Error('没有打开任何记录')
     const data = await api(`/items/${record.kind}/${encodeURIComponent(record.item.id)}`, { method: 'PUT', body: fields })
-    setDetail(data)
+    setTopDetail(data)
     setReload(value => value + 1)
-  }, [detail])
+  }, [detail, setTopDetail])
 
   const requestDelete = React.useCallback(record => {
     setDeleteTarget(record)
@@ -456,15 +655,32 @@ export function KjbApp({ env }) {
       setDeleteOpen(false)
       setDeleteTarget(undefined)
       if (detail !== undefined && String(detail.item.id) === String(record.id)) {
-        setDetailOpen(false)
-        setDetail(undefined)
+        if (detailStack.length > 1) {
+          await popDetail()
+        } else {
+          // Keep the record mounted while the sheet slides out; the next open
+          // replaces the stack anyway.
+          setDetailOpen(false)
+        }
+      } else {
+        // A child deleted from the parent list: drop it locally so the group
+        // progress and row disappear without waiting for a full re-open.
+        setDetailStack(stack => stack.map((entry, index) => {
+          if (index !== stack.length - 1) return entry
+          const kids = entry.item?.children
+          if (!Array.isArray(kids) || !kids.some(child => String(child.id) === String(record.id))) return entry
+          return {
+            ...entry,
+            item: { ...entry.item, children: kids.filter(child => String(child.id) !== String(record.id)) },
+          }
+        }))
       }
       notify(t('deleted'))
       setReload(value => value + 1)
     } catch (error) {
       notify(describeFailure(error, t), 'error')
     }
-  }, [deleteTarget, detail, notify, t])
+  }, [deleteTarget, detail, detailStack.length, notify, popDetail, t])
 
   const copy = React.useCallback(async text => {
     try {
@@ -496,6 +712,107 @@ export function KjbApp({ env }) {
     () => (tab === 'work-item' ? arrangeWorkItems(list.items, expanded) : list.items),
     [tab, list.items, expanded],
   )
+
+  // ---- Column widths -------------------------------------------------------
+  const columns = COLUMNS[tab]
+  const currentWidths = columnWidths[tab] ?? {}
+  const widthOf = column => columnWidth(column, currentWidths)
+  const titleColumn = columns.find(column => column.key === 'title')
+  const titleWidth = widthOf(titleColumn)
+  const titleManual = titleWidth !== undefined
+
+  const stickyOffsets = {}
+  let stickyLeft = 0
+  for (const column of columns) {
+    if (!column.sticky) continue
+    stickyOffsets[column.key] = stickyLeft
+    stickyLeft += column.width ?? 0
+  }
+  const lastStickyKey = columns.filter(column => column.sticky).at(-1)?.key
+
+  const fixedWidth = columns.filter(column => column.fixed).reduce((sum, column) => sum + column.width, 0)
+  const otherWidth = columns
+    .filter(column => !column.fixed && column.key !== 'title')
+    .reduce((sum, column) => sum + (widthOf(column) ?? 0), 0)
+  const tableMinWidth = fixedWidth + (titleWidth ?? titleColumn.min) + otherWidth
+
+  const setColumnWidth = (key, width) => {
+    setColumnWidths(previous => ({
+      ...previous,
+      [tab]: { ...(previous[tab] ?? {}), [key]: width },
+    }))
+  }
+
+  const resetColumnWidth = key => {
+    setColumnWidths(previous => {
+      const nextTab = { ...(previous[tab] ?? {}) }
+      delete nextTab[key]
+      return { ...previous, [tab]: nextTab }
+    })
+  }
+
+  const headerStyle = column => {
+    const style = {}
+    const width = column.fixed ? column.width : widthOf(column)
+    if (width !== undefined) style.width = `${width}px`
+    if (column.sticky) style.left = `${stickyOffsets[column.key]}px`
+    return style
+  }
+
+  const cellStyle = column => (column.sticky
+    ? { left: `${stickyOffsets[column.key]}px`, width: column.width === null ? undefined : `${column.width}px` }
+    : undefined)
+
+  const renderCell = (key, row) => {
+    switch (key) {
+      case 'menu':
+        return (
+          <div className="kjb-row-menu" onClick={event => event.stopPropagation()}>
+            <RowMenu
+              row={row}
+              t={t}
+              onCopyCode={() => void copy(row.code || `#${row.id}`)}
+              onCopyTitle={() => void copy(row.title)}
+              onQuote={() => quote(row)}
+              onDelete={() => requestDelete({ kind: row.kind, id: row.id, title: row.title })}
+            />
+          </div>
+        )
+      case 'code':
+        return row.code || `#${row.id}`
+      case 'title':
+        return (
+          <TitleCell
+            row={row}
+            tab={tab}
+            expanded={expanded}
+            onToggle={toggleExpanded}
+            onOpen={openRecord}
+            t={t}
+          />
+        )
+      case 'priority':
+        return <PriorityTag value={row.priority} label={row.priorityLabel} />
+      case 'status':
+        return <StatusTag label={row.statusLabel} value={row.status} category={row.statusCategory} />
+      case 'owner':
+        return <PersonCell name={row.owner} />
+      case 'creator':
+        return <PersonCell name={row.creator} />
+      case 'iteration':
+        return <span className="block truncate" title={row.iteration || undefined}>{row.iteration || '—'}</span>
+      case 'due':
+        return row.dueDate ? <DueBadge value={row.dueDate} /> : null
+      case 'created':
+        return formatDateTime(row.createdAt)
+      case 'updated':
+        return formatDateTime(row.updatedAt) || relativeTime(row.updatedAt)
+      case 'category':
+        return row.categoryName || '—'
+      default:
+        return null
+    }
+  }
 
   return (
     <div className="kjb-root">
@@ -598,31 +915,37 @@ export function KjbApp({ env }) {
               <span>{keyword.trim() === '' ? t('emptyList') : t('emptySearch')}</span>
             </div>
           ) : (
-            <Table className="kjb-list-table">
+            <Table
+              className="kjb-list-table"
+              style={{ tableLayout: 'fixed', width: '100%', minWidth: `${tableMinWidth}px` }}
+            >
               <TableHeader className="sticky top-0 z-10 bg-card">
                 <TableRow className="hover:bg-transparent">
-                  <TableHead className="kjb-table-head h-9 w-[40px] pl-3" />
-                  <TableHead className="kjb-table-head h-9 w-[96px]">{tab === 'work-item' ? t('colCode') : t('colDocId')}</TableHead>
-                  <TableHead className="kjb-table-head h-9">{t('colTitle')}</TableHead>
-                  {tab === 'work-item' ? (
-                    <>
-                      <TableHead className="kjb-table-head h-9 w-[84px]">{t('colPriority')}</TableHead>
-                      <TableHead className="kjb-table-head h-9 w-[96px]">{t('colStatus')}</TableHead>
-                      <TableHead className="kjb-table-head h-9 w-[120px]">{t('colOwner')}</TableHead>
-                      <TableHead className="kjb-table-head hidden h-9 w-[120px] xl:table-cell">{t('colCreator')}</TableHead>
-                      <TableHead className="kjb-table-head hidden h-9 w-[130px] lg:table-cell">{t('colIteration')}</TableHead>
-                      <TableHead className="kjb-table-head hidden h-9 w-[176px] md:table-cell">{t('colDue')}</TableHead>
-                      <TableHead className="kjb-table-head hidden h-9 w-[140px] 2xl:table-cell">{t('colCreated')}</TableHead>
-                      <TableHead className="kjb-table-head h-9 w-[140px]">{t('colUpdated')}</TableHead>
-                    </>
-                  ) : (
-                    <>
-                      <TableHead className="kjb-table-head h-9 w-[120px]">{t('colCategory')}</TableHead>
-                      <TableHead className="kjb-table-head h-9 w-[96px]">{t('colStatus')}</TableHead>
-                      <TableHead className="kjb-table-head hidden h-9 w-[110px] md:table-cell">{t('colCreator')}</TableHead>
-                      <TableHead className="kjb-table-head h-9 w-[140px]">{t('colUpdated')}</TableHead>
-                    </>
-                  )}
+                  {columns.map(column => (
+                    <TableHead
+                      key={column.key}
+                      className={cn(
+                        'kjb-table-head h-9',
+                        column.sticky ? 'kjb-sticky-col' : 'relative',
+                        column.sticky && column.key === lastStickyKey && 'kjb-sticky-edge',
+                        column.headClassName,
+                      )}
+                      style={headerStyle(column)}
+                      aria-label={column.key === 'menu' ? t('rowActions') : undefined}
+                    >
+                      {column.label === undefined ? null : t(column.label)}
+                      {column.resizable ? (
+                        <ColumnResizer
+                          column={column}
+                          width={widthOf(column)}
+                          label={t('resizeColumn')}
+                          onResize={setColumnWidth}
+                          onReset={resetColumnWidth}
+                        />
+                      ) : null}
+                    </TableHead>
+                  ))}
+                  {titleManual ? <TableHead className="kjb-table-head h-9 p-0" aria-hidden="true" /> : null}
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -633,99 +956,21 @@ export function KjbApp({ env }) {
                     data-selected={detail?.kind === row.kind && String(detail?.id) === String(row.id) ? 'true' : 'false'}
                     onClick={() => void openRecord(row)}
                   >
-                    <TableCell className="kjb-row-menu w-[40px] pl-3 pr-0" onClick={event => event.stopPropagation()}>
-                      <RowMenu
-                        row={row}
-                        t={t}
-                        onCopyCode={() => void copy(row.code || `#${row.id}`)}
-                        onCopyTitle={() => void copy(row.title)}
-                        onQuote={() => quote(row)}
-                        onDelete={() => requestDelete({ kind: row.kind, id: row.id, title: row.title })}
-                      />
-                    </TableCell>
-                    <TableCell className="kjb-id" title={`#${row.id}`}>
-                      {row.code || `#${row.id}`}
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex min-w-0 items-center gap-2" style={{ paddingLeft: (row.depth ?? 0) * 20 }}>
-                        {row.depth > 0 ? (
-                          <CornerDownRight className="size-3.5 shrink-0 text-[var(--color-muted-foreground)]" aria-hidden="true" />
-                        ) : null}
-                        {tab === 'work-item' && row.hasChildren ? (
-                          <button
-                            type="button"
-                            className="kjb-tree-toggle"
-                            aria-expanded={expanded.has(String(row.id)) ? 'true' : 'false'}
-                            aria-label={expanded.has(String(row.id)) ? t('collapseChildren') : t('expandChildren')}
-                            onClick={event => {
-                              event.stopPropagation()
-                              toggleExpanded(String(row.id))
-                            }}
-                          >
-                            <ChevronRight
-                              className={cn('size-4 transition-transform', expanded.has(String(row.id)) && 'rotate-90')}
-                            />
-                          </button>
-                        ) : tab === 'work-item' ? (
-                          <span className="kjb-tree-spacer" aria-hidden="true" />
-                        ) : null}
-                        <TypeIcon itemType={row.itemType} />
-                        <span className="truncate text-[13px] font-medium">{row.title}</span>
-                        {Number(row.childCount) > 0 ? (
-                          <span className="kjb-tag kjb-tag-gray shrink-0" title={t('childItems')}>
-                            {t('childCount', { done: row.doneChildCount ?? 0, total: row.childCount })}
-                          </span>
-                        ) : null}
-                        {Number(row.parentId) > 0 && !row.depth ? (
-                          <button
-                            type="button"
-                            className="kjb-parent-link shrink-0"
-                            title={row.parentTitle || undefined}
-                            onClick={event => {
-                              event.stopPropagation()
-                              void openRecord({ kind: 'work-item', id: row.parentId, title: row.parentTitle || '' })
-                            }}
-                          >
-                            {t('parentChip', { code: row.parentCode || `#${row.parentId}` })}
-                          </button>
-                        ) : null}
-                      </div>
-                    </TableCell>
-                    {tab === 'work-item' ? (
-                      <>
-                        <TableCell><PriorityTag value={row.priority} label={row.priorityLabel} /></TableCell>
-                        <TableCell><StatusTag label={row.statusLabel} value={row.status} category={row.statusCategory} /></TableCell>
-                        <TableCell>
-                          {row.owner
-                            ? <span className="flex items-center gap-1.5 whitespace-nowrap text-[13px]"><Avatar name={row.owner} />{row.owner}</span>
-                            : <span className="text-xs text-[var(--color-muted-foreground)]">—</span>}
-                        </TableCell>
-                        <TableCell className="hidden xl:table-cell">
-                          {row.creator
-                            ? <span className="flex items-center gap-1.5 whitespace-nowrap text-[13px]"><Avatar name={row.creator} />{row.creator}</span>
-                            : <span className="text-xs text-[var(--color-muted-foreground)]">—</span>}
-                        </TableCell>
-                        <TableCell className="hidden lg:table-cell text-[13px] text-[var(--color-muted-foreground)]">
-                          <span className="block truncate" title={row.iteration || undefined}>{row.iteration || '—'}</span>
-                        </TableCell>
-                        <TableCell className="hidden md:table-cell">
-                          {row.dueDate ? <DueBadge value={row.dueDate} /> : null}
-                        </TableCell>
-                        <TableCell className="kjb-time hidden 2xl:table-cell">{formatDateTime(row.createdAt)}</TableCell>
-                        <TableCell className="kjb-time">{formatDateTime(row.updatedAt) || relativeTime(row.updatedAt)}</TableCell>
-                      </>
-                    ) : (
-                      <>
-                        <TableCell className="text-[13px] text-[var(--color-muted-foreground)]">{row.categoryName || '—'}</TableCell>
-                        <TableCell><StatusTag label={row.statusLabel} value={row.status} category={row.statusCategory} /></TableCell>
-                        <TableCell className="hidden md:table-cell">
-                          {row.creator
-                            ? <span className="flex items-center gap-1.5 whitespace-nowrap text-[13px]"><Avatar name={row.creator} />{row.creator}</span>
-                            : <span className="text-xs text-[var(--color-muted-foreground)]">—</span>}
-                        </TableCell>
-                        <TableCell className="kjb-time">{formatDateTime(row.updatedAt) || relativeTime(row.updatedAt)}</TableCell>
-                      </>
-                    )}
+                    {columns.map(column => (
+                      <TableCell
+                        key={column.key}
+                        className={cn(
+                          column.sticky && 'kjb-sticky-col',
+                          column.sticky && column.key === lastStickyKey && 'kjb-sticky-edge',
+                          column.cellClassName,
+                        )}
+                        style={cellStyle(column)}
+                        title={column.key === 'code' ? `#${row.id}` : undefined}
+                      >
+                        {renderCell(column.key, row)}
+                      </TableCell>
+                    ))}
+                    {titleManual ? <TableCell className="p-0" aria-hidden="true" /> : null}
                   </TableRow>
                 ))}
               </TableBody>
@@ -747,8 +992,12 @@ export function KjbApp({ env }) {
         </footer>
       </div>
 
-      <Sheet open={detailOpen} onOpenChange={setDetailOpen}>
-        <SheetContent className="w-[min(1080px,94vw)] p-0">
+      <Sheet open={detailOpen} onOpenChange={handleDetailOpenChange}>
+        <SheetContent
+          className="w-[min(1080px,94vw)] p-0"
+          closeLabel={detailStack.length > 1 ? t('backToParent') : t('close')}
+          resizeLabel={t('resizeSheet')}
+        >
           {detailLoading ? (
             <div className="flex flex-col gap-3 p-6">
               <SheetTitle className="sr-only">{t('loading')}</SheetTitle>
@@ -763,28 +1012,86 @@ export function KjbApp({ env }) {
               <SheetDescription className="sr-only">{t('loading')}</SheetDescription>
             </>
           ) : (
-            <IssueDetail
-              record={detail}
-              meta={meta}
-              t={t}
-              onQuote={() => quote({ kind: detail.kind, id: detail.item.id, title: detail.item.title })}
-              onPatch={patchRecord}
-              onDelete={() => requestDelete({ kind: detail.kind, id: detail.item.id, title: detail.item.title })}
-              onError={message => notify(message, 'error')}
-            />
+            <div className="kjb-sheet-stack">
+              {detailStack.map((entry, index) => {
+                const isTop = index === detailStack.length - 1
+                const depth = detailStack.length - 1 - index
+                const parentEntry = index > 0 ? detailStack[index - 1] : undefined
+                return (
+                  <SheetLayer
+                    key={`${entry.kind}:${entry.item.id}`}
+                    enter={isTop && detailStack.length > 1}
+                    top={isTop}
+                    stacked={isTop && detailStack.length > 1}
+                    style={{ left: `${-PUSH_DISTANCE * depth}px`, zIndex: index + 1 }}
+                    onClick={isTop ? undefined : event => {
+                      event.stopPropagation()
+                      void popDetail()
+                    }}
+                    title={isTop ? undefined : t('backToParent')}
+                  >
+                    <div className={isTop ? 'flex h-full min-h-0 flex-col' : 'kjb-sheet-preview flex h-full min-h-0 flex-col'}>
+                      <IssueDetail
+                        record={entry}
+                        parent={parentEntry}
+                        preview={!isTop}
+                        meta={meta}
+                        t={t}
+                        openingChildId={isTop ? openingChildId : undefined}
+                        onBack={() => void popDetail()}
+                        onOpenChild={child => void openChild(child)}
+                        onCreateChild={createChild}
+                        onDeleteChild={child => requestDelete({ kind: 'work-item', id: child.id, title: child.title })}
+                        onCopy={copy}
+                        onQuote={() => quote({ kind: entry.kind, id: entry.item.id, title: entry.item.title })}
+                        onPatch={patchRecord}
+                        onDelete={() => requestDelete({ kind: entry.kind, id: entry.item.id, title: entry.item.title })}
+                        onError={message => notify(message, 'error')}
+                      />
+                    </div>
+                  </SheetLayer>
+                )
+              })}
+              {closingDetail === undefined ? null : (
+                <div
+                  className="kjb-sheet-layer kjb-sheet-layer-closing"
+                  style={{ left: 0, zIndex: detailStack.length + 1 }}
+                  aria-hidden="true"
+                >
+                  <div className="kjb-sheet-preview flex h-full min-h-0 flex-col">
+                    <IssueDetail
+                      record={closingDetail}
+                      parent={detail}
+                      preview
+                      meta={meta}
+                      t={t}
+                      onBack={() => {}}
+                      onOpenChild={() => {}}
+                      onCreateChild={() => {}}
+                      onDeleteChild={() => {}}
+                      onCopy={() => {}}
+                      onQuote={() => {}}
+                      onPatch={patchRecord}
+                      onDelete={() => {}}
+                      onError={() => {}}
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
           )}
         </SheetContent>
       </Sheet>
 
       {dialog?.mode === 'create' || dialog?.mode === 'edit' ? (
         <RecordDialog
-          key={`${dialog.mode}:${detail?.item?.id ?? 'new'}`}
+          key={`${dialog.mode}:${dialog.parentId ?? detail?.item?.id ?? 'new'}`}
           mode={dialog.mode}
-          kind={dialog.mode === 'edit' ? (detail?.kind ?? tab) : tab}
+          kind={dialog.mode === 'edit' ? (detail?.kind ?? tab) : (dialog.parentId !== undefined ? 'work-item' : tab)}
           record={dialog.mode === 'edit' ? detail?.item : undefined}
           meta={meta}
           categories={categories}
-          defaultItemType={type === '' ? undefined : type}
+          defaultItemType={dialog.itemType ?? (type === '' ? undefined : type)}
           t={t}
           onClose={() => setDialog(undefined)}
           onSubmit={submitRecord}
@@ -825,15 +1132,144 @@ export function KjbApp({ env }) {
   )
 }
 
+/**
+ * One layer of the stacked detail sheet. `enter` is read once at mount: only a
+ * layer that is opened on top animates in; when a lower layer later becomes the
+ * top again (pop), it must not replay the slide-in animation.
+ */
+function SheetLayer({ enter, top, stacked, onClick, title, style, children }) {
+  const [animate] = React.useState(enter)
+  return (
+    <div
+      className="kjb-sheet-layer"
+      data-top={top ? 'true' : 'false'}
+      data-enter={animate ? 'true' : 'false'}
+      data-stacked={stacked ? 'true' : 'false'}
+      style={style}
+      onClick={onClick}
+      title={title}
+      aria-hidden={top ? undefined : 'true'}
+    >
+      {children}
+    </div>
+  )
+}
+
+/** One clickable row in a child group; the right-side menu mirrors the row actions. */
+function ChildRow({ child, t, opening, onOpen, onCopyCode, onCopyTitle, onDelete }) {
+  const activate = () => {
+    if (!opening) onOpen(child)
+  }
+  return (
+    <div
+      className="kjb-child-row"
+      role="button"
+      tabIndex={0}
+      aria-busy={opening ? 'true' : undefined}
+      onClick={activate}
+      onKeyDown={event => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault()
+          activate()
+        }
+      }}
+    >
+      <TypeIcon itemType={child.itemType} className="size-3" />
+      <span className="kjb-child-no">{child.code || `#${child.id}`}</span>
+      <span className="kjb-child-title" title={child.title}>{child.title}</span>
+      <PriorityTag value={child.priority} label={child.priorityLabel} />
+      <StatusTag label={child.statusLabel} value={child.status} category={child.statusCategory} />
+      <span className="kjb-child-avatar" title={child.owner || t('unassigned')}>
+        {child.owner ? String(child.owner).slice(0, 1) : <User className="size-3.5" />}
+      </span>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <button
+            type="button"
+            className="kjb-child-more"
+            aria-label={t('rowActions')}
+            title={t('rowActions')}
+            onClick={event => event.stopPropagation()}
+          >
+            <MoreVertical className="size-3.5" />
+          </button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuItem onSelect={() => onOpen(child)}>{t('openDetail')}</DropdownMenuItem>
+          <DropdownMenuItem onSelect={onCopyCode}><Copy />{t('copyCode')}</DropdownMenuItem>
+          <DropdownMenuItem onSelect={onCopyTitle}><Copy />{t('copyTitle')}</DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem destructive onSelect={onDelete}><Trash2 />{t('delete')}</DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {opening ? <Loader2 className="size-3.5 animate-spin text-[var(--color-muted-foreground)]" /> : null}
+    </div>
+  )
+}
+
 /** Issue panel: inline description editing plus auto-saving fields on the right. */
-function IssueDetail({ record, meta, t, onQuote, onPatch, onDelete, onError }) {
+function IssueDetail({
+  record,
+  parent,
+  preview = false,
+  meta,
+  t,
+  openingChildId,
+  onBack,
+  onOpenChild,
+  onCreateChild,
+  onDeleteChild,
+  onCopy,
+  onQuote,
+  onPatch,
+  onDelete,
+  onError,
+}) {
   const item = record.item
   const isDocument = record.kind === 'document'
   const body = isDocument ? item.content : item.description
   const children = item.children ?? []
-  const done = children.filter(child => String(child.statusCategory) === '30'
-    || /已完成|已修复|已通过/.test(child.statusLabel ?? '')).length
-  const percent = children.length === 0 ? 0 : Math.round((done / children.length) * 100)
+  const [collapsedGroups, setCollapsedGroups] = React.useState(() => new Set())
+
+  const childGroups = React.useMemo(() => {
+    if (children.length === 0) return []
+    const order = ['10', '20', '30', '40', '50']
+    const byType = new Map()
+    for (const child of children) {
+      const key = String(child.itemType ?? '')
+      if (!byType.has(key)) byType.set(key, [])
+      byType.get(key).push(child)
+    }
+    const keys = [
+      ...order.filter(key => byType.has(key)),
+      ...[...byType.keys()].filter(key => !order.includes(key)),
+    ]
+    return keys.map(key => {
+      const items = byType.get(key)
+      const done = items.filter(child => String(child.statusCategory) === '30'
+        || /已完成|已修复|已通过/.test(child.statusLabel ?? '')).length
+      const typeRow = meta?.itemTypes?.find(row => String(row.value) === key)
+      const label = key === '10' && String(item.itemType) === '10'
+        ? t('childGroupRequirement')
+        : (typeRow?.label || items[0]?.itemTypeLabel || t('childItems'))
+      return {
+        key,
+        label,
+        items,
+        done,
+        percent: items.length === 0 ? 0 : Math.round((done / items.length) * 100),
+      }
+    })
+  }, [children, item.itemType, meta, t])
+
+  const toggleChildGroup = key => {
+    setCollapsedGroups(current => {
+      const next = new Set(current)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      return next
+    })
+  }
 
   const [editing, setEditing] = React.useState(false)
   const [draft, setDraft] = React.useState(body ?? '')
@@ -866,6 +1302,16 @@ function IssueDetail({ record, meta, t, onQuote, onPatch, onDelete, onError }) {
     }
   }
 
+  const saveDraft = async () => {
+    const ok = await save(isDocument ? { content: draft } : { description: draft })
+    if (ok) setEditing(false)
+  }
+
+  const cancelDraft = () => {
+    setDraft(body ?? '')
+    setEditing(false)
+  }
+
   const typeRow = meta?.itemTypes?.find(row => String(row.value) === String(item.itemType))
   const statusOptions = typeRow?.statuses ?? meta?.statuses ?? []
   const priorityOptions = meta?.priorities ?? []
@@ -881,38 +1327,68 @@ function IssueDetail({ record, meta, t, onQuote, onPatch, onDelete, onError }) {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <SheetHeader className="border-b border-border px-6 py-4 pr-14">
+      <SheetHeader className="border-b border-border px-6 py-4 pr-6">
         <div className="flex items-center gap-2 text-xs text-[var(--color-muted-foreground)]">
+          {parent ? (
+            <>
+              <button
+                type="button"
+                className="kjb-crumb-back"
+                title={t('backToParent')}
+                onClick={onBack}
+              >
+                <ChevronLeft className="size-3" />
+                {parent.item.code || `#${parent.item.id}`}
+              </button>
+              <span aria-hidden="true">/</span>
+            </>
+          ) : null}
           <TypeIcon itemType={item.itemType} />
           <span className="kjb-id" title={`#${item.id}`}>{item.code || `#${item.id}`}</span>
           <span>·</span>
           <span>{item.itemTypeLabel || (isDocument ? t('tabDocuments') : '')}</span>
           {saving ? <Loader2 className="ml-2 size-3.5 animate-spin" /> : saved ? <span className="ml-2 text-[var(--kjb-green)]">{t('savedHint')}</span> : null}
         </div>
-        <SheetTitle className="text-lg leading-7">{item.title}</SheetTitle>
-        <SheetDescription className="sr-only">{item.title}</SheetDescription>
-        <div className="mt-1 flex flex-wrap items-center gap-2">
-          <Button size="sm" variant="outline" onClick={() => setEditing(value => !value)}>
-            <Pencil />{t('editDescription')}
-          </Button>
-          <Button size="sm" variant="outline" onClick={onQuote}><AtSign />{t('quote')}</Button>
-          <Button size="sm" variant="ghost" className="text-[var(--kjb-red)]" onClick={onDelete}><Trash2 />{t('delete')}</Button>
-        </div>
+        {preview ? (
+          <div className="text-lg leading-7">{item.title}</div>
+        ) : (
+          <>
+            <SheetTitle className="text-lg leading-7">{item.title}</SheetTitle>
+            <SheetDescription className="sr-only">{item.title}</SheetDescription>
+          </>
+        )}
+        {preview ? null : (
+          <div className="mt-1 flex flex-wrap items-center gap-2">
+            <Button size="sm" variant="outline" disabled={editing} onClick={() => setEditing(true)}>
+              <Pencil />{t('editDescription')}
+            </Button>
+            <Button size="sm" variant="outline" onClick={onQuote}><AtSign />{t('quote')}</Button>
+            <Button size="sm" variant="ghost" className="text-[var(--kjb-red)]" onClick={onDelete}><Trash2 />{t('delete')}</Button>
+          </div>
+        )}
       </SheetHeader>
 
       <div className="flex min-h-0 flex-1">
-        <div className="min-w-0 flex-1 overflow-auto px-6 py-5">
+        <div className="flex min-w-0 flex-1 flex-col overflow-auto px-6 py-5">
           {editing ? (
-            <div className="flex flex-col gap-2">
-              <Textarea value={draft} onChange={event => setDraft(event.target.value)} className="min-h-44 text-[13px] leading-7" autoFocus />
+            <div className="flex min-h-0 flex-1 flex-col gap-2">
+              <div className="min-h-[360px] flex-1">
+                <MarkdownEditor
+                  value={draft}
+                  onChange={setDraft}
+                  placeholder={isDocument ? t('editorDocPlaceholder') : t('editorDescPlaceholder')}
+                  fill
+                  outline
+                  autoFocus
+                  t={t}
+                  onSubmit={() => void saveDraft()}
+                  onCancel={cancelDraft}
+                />
+              </div>
               <div className="flex items-center gap-2">
-                <Button size="sm" onClick={async () => {
-                  const ok = await save(isDocument ? { content: draft } : { description: draft })
-                  if (ok) setEditing(false)
-                }}>
-                  {t('save')}
-                </Button>
-                <Button size="sm" variant="outline" onClick={() => { setDraft(body ?? ''); setEditing(false) }}>{t('cancel')}</Button>
+                <Button size="sm" disabled={saving} onClick={() => void saveDraft()}>{t('save')}</Button>
+                <Button size="sm" variant="outline" disabled={saving} onClick={cancelDraft}>{t('cancel')}</Button>
+                <span className="ml-auto text-[11px] text-[var(--color-muted-foreground)]">{t('mdShortcutSave')}</span>
               </div>
             </div>
           ) : body ? (
@@ -928,31 +1404,63 @@ function IssueDetail({ record, meta, t, onQuote, onPatch, onDelete, onError }) {
             </button>
           )}
 
-          {children.length > 0 ? (
-            <section className="mt-8 border-t border-border pt-5">
-              <div className="flex items-center gap-3">
-                <h3 className="text-[13px] font-semibold">{t('childItems')}</h3>
-                <div className="ml-auto flex w-[260px] items-center gap-2">
-                  <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[var(--kjb-chip)]">
-                    <div className="h-full rounded-full bg-[var(--kjb-blue)]" style={{ width: `${percent}%` }} />
+          {childGroups.length > 0 ? (
+            <section className="kjb-child-sections">
+              {childGroups.map(group => {
+                const collapsed = collapsedGroups.has(group.key)
+                return (
+                  <div className="kjb-child-group" key={group.key}>
+                    <div className="kjb-child-group-head">
+                      <button
+                        type="button"
+                        className="kjb-child-caret"
+                        aria-expanded={collapsed ? 'false' : 'true'}
+                        aria-label={group.label}
+                        onClick={() => toggleChildGroup(group.key)}
+                      >
+                        <ChevronDown className={cn('size-3.5 transition-transform', collapsed && '-rotate-90')} />
+                      </button>
+                      <span className="kjb-child-group-title">{group.label}</span>
+                      {onCreateChild ? (
+                        <button
+                          type="button"
+                          className="kjb-child-add"
+                          title={t('addChildType', { type: group.label })}
+                          aria-label={t('addChildType', { type: group.label })}
+                          onClick={() => onCreateChild(Number(group.key))}
+                        >
+                          <Plus className="size-3" />
+                        </button>
+                      ) : null}
+                      <div className="ml-auto flex items-center gap-2">
+                        <List className="size-3.5 text-[var(--color-muted-foreground)]" aria-hidden="true" />
+                        <div className="kjb-child-progress">
+                          <div className="kjb-child-progress-bar" style={{ width: `${group.percent}%` }} />
+                        </div>
+                        <span className="kjb-child-progress-text">
+                          {t('childProgress', { done: group.done, total: group.items.length })}
+                        </span>
+                      </div>
+                    </div>
+                    {collapsed ? null : (
+                      <div className="kjb-child-list">
+                        {group.items.map(child => (
+                          <ChildRow
+                            key={child.id}
+                            child={child}
+                            t={t}
+                            opening={openingChildId === String(child.id)}
+                            onOpen={onOpenChild}
+                            onCopyCode={() => onCopy(child.code || `#${child.id}`)}
+                            onCopyTitle={() => onCopy(child.title)}
+                            onDelete={() => onDeleteChild(child)}
+                          />
+                        ))}
+                      </div>
+                    )}
                   </div>
-                  <span className="shrink-0 text-xs text-[var(--color-muted-foreground)]">
-                    {t('childProgress', { done, total: children.length })}
-                  </span>
-                </div>
-              </div>
-              <ul className="mt-2 divide-y divide-border">
-                {children.map(child => (
-                  <li key={child.id} className="flex items-center gap-2 py-2">
-                    <TypeIcon itemType={child.itemType} />
-                    <span className="kjb-id w-[76px] shrink-0">{child.code || `#${child.id}`}</span>
-                    <span className="min-w-0 flex-1 truncate text-[13px]">{child.title}</span>
-                    <PriorityTag value={child.priority} label={child.priorityLabel} />
-                    <StatusTag label={child.statusLabel} value={child.status} category={child.statusCategory} />
-                    {child.owner ? <Avatar name={child.owner} /> : null}
-                  </li>
-                ))}
-              </ul>
+                )
+              })}
             </section>
           ) : null}
         </div>
@@ -1036,182 +1544,6 @@ function IssueDetail({ record, meta, t, onQuote, onPatch, onDelete, onError }) {
         </aside>
       </div>
     </div>
-  )
-}
-
-/** Create/edit form. */
-function RecordDialog({ mode, kind, record, meta, categories, defaultItemType, t, onClose, onSubmit }) {
-  const isDocument = kind === 'document'
-  const initial = record ?? {}
-  const [title, setTitle] = React.useState(initial.title ?? '')
-  const [description, setDescription] = React.useState(initial.description ?? '')
-  const [content, setContent] = React.useState(initial.content ?? '')
-  const [itemType, setItemType] = React.useState(String(initial.itemType ?? defaultItemType ?? (meta.itemTypes[0]?.value ?? 10)))
-  const [status, setStatus] = React.useState(initial.status === undefined || initial.status === null ? '' : String(initial.status))
-  const [priority, setPriority] = React.useState(initial.priority === undefined || initial.priority === null ? '' : String(initial.priority))
-  const [owner, setOwner] = React.useState(initial.owner ?? '')
-  const [dueDate, setDueDate] = React.useState(initial.dueDate ?? '')
-  const [labels, setLabels] = React.useState((initial.labels ?? []).join(','))
-  const [categoryId, setCategoryId] = React.useState(String(initial.categoryId ?? categories[0]?.value ?? ''))
-  const [changeNote, setChangeNote] = React.useState('')
-  const [busy, setBusy] = React.useState(false)
-  const [error, setError] = React.useState(undefined)
-
-  const typeRow = meta.itemTypes.find(row => String(row.value) === itemType)
-  const statusOptions = typeRow?.statuses ?? meta.statuses ?? []
-
-  const submit = async () => {
-    if (title.trim() === '') return setError(t('fieldRequired'))
-    if (isDocument && categoryId.trim() === '') return setError(t('fieldCategoryRequired'))
-    setBusy(true)
-    setError(undefined)
-    const values = { title: title.trim() }
-    if (isDocument) {
-      values.categoryId = Number(categoryId)
-      values.content = content
-      if (mode === 'edit' && changeNote.trim() !== '') values.changeNote = changeNote.trim()
-    } else {
-      values.itemType = Number(itemType)
-      values.description = description
-      values.owner = owner
-      values.dueDate = dueDate
-      values.labels = labels.split(/[,，]/).map(part => part.trim()).filter(Boolean)
-      if (status !== '') values.status = Number(status)
-      if (priority !== '') values.priority = Number(priority)
-    }
-    try {
-      await onSubmit(values)
-    } catch (failure) {
-      setError(failure instanceof Error ? failure.message : String(failure))
-      setBusy(false)
-    }
-  }
-
-  return (
-    <Dialog open onOpenChange={next => { if (!next && !busy) onClose() }}>
-      <DialogContent
-        aria-describedby={undefined}
-        className={isDocument ? 'w-[min(820px,calc(100vw-48px))]' : undefined}
-      >
-        <DialogHeader>
-          <DialogTitle>
-            {mode === 'create' ? t('create') : t('edit')}
-            {isDocument ? t('tabDocuments') : t('tabWorkItems')}
-          </DialogTitle>
-        </DialogHeader>
-        <DialogBody>
-          {error === undefined ? null : (
-            <div className="rounded border border-destructive/30 bg-destructive/5 px-2.5 py-2 text-xs text-destructive">{error}</div>
-          )}
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="kjb-title">{t('fieldTitle')}</Label>
-            <Input id="kjb-title" value={title} placeholder={t('fieldTitlePlaceholder')} onChange={event => setTitle(event.target.value)} />
-          </div>
-
-          {isDocument ? (
-            <>
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="kjb-category">{t('fieldCategory')}</Label>
-                {categories.length === 0 ? (
-                  <Input id="kjb-category" value={categoryId} inputMode="numeric" placeholder={t('fieldCategoryManual')} onChange={event => setCategoryId(event.target.value)} />
-                ) : (
-                  <Select value={categoryId} onValueChange={setCategoryId}>
-                    <SelectTrigger id="kjb-category"><SelectValue placeholder={t('fieldCategory')} /></SelectTrigger>
-                    <SelectContent>
-                      {categories.map(row => (
-                        <SelectItem key={String(row.value)} value={String(row.value)}>{row.label}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                )}
-                {categories.length === 0 ? <p className="text-[11px] text-[var(--color-muted-foreground)]">{t('fieldCategoryEmpty')}</p> : null}
-              </div>
-              <div className="flex min-h-48 flex-1 flex-col gap-1.5">
-                <Label htmlFor="kjb-content">{t('fieldContent')}</Label>
-                <Textarea
-                  id="kjb-content"
-                  value={content}
-                  onChange={event => setContent(event.target.value)}
-                  className="min-h-56 flex-1 font-mono text-xs leading-5"
-                  placeholder={'# 背景\n\n## 目标\n\n## 方案\n\n## 验收'}
-                />
-                <p className="text-[11px] text-[var(--color-muted-foreground)]">{t('fieldContentHint')}</p>
-              </div>
-              {mode === 'edit' ? (
-                <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="kjb-note">{t('fieldChangeNote')}</Label>
-                  <Input id="kjb-note" value={changeNote} onChange={event => setChangeNote(event.target.value)} />
-                  <p className="text-[11px] text-[var(--color-muted-foreground)]">{t('fieldChangeNoteHint')}</p>
-                </div>
-              ) : null}
-            </>
-          ) : (
-            <>
-              <div className="grid grid-cols-2 gap-3">
-                <div className="flex flex-col gap-1.5">
-                  <Label>{t('fieldType')}</Label>
-                  <Select value={itemType} onValueChange={value => { setItemType(value); setStatus('') }}>
-                    <SelectTrigger><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      {(meta.itemTypes.length > 0 ? meta.itemTypes : [{ value: 10, label: '需求' }]).map(row => (
-                        <SelectItem key={String(row.value)} value={String(row.value)}>{row.label}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="flex flex-col gap-1.5">
-                  <Label>{t('fieldStatus')}</Label>
-                  <Select value={status === '' ? ALL : status} onValueChange={value => setStatus(value === ALL ? '' : value)}>
-                    <SelectTrigger><SelectValue placeholder={t('keepDefault')} /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value={ALL}>{t('keepDefault')}</SelectItem>
-                      {statusOptions.map(row => (
-                        <SelectItem key={String(row.value)} value={String(row.value)}>{row.label}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="flex flex-col gap-1.5">
-                  <Label>{t('fieldPriority')}</Label>
-                  <Select value={priority === '' ? ALL : priority} onValueChange={value => setPriority(value === ALL ? '' : value)}>
-                    <SelectTrigger><SelectValue placeholder={t('keepDefault')} /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value={ALL}>{t('keepDefault')}</SelectItem>
-                      {meta.priorities.map(row => (
-                        <SelectItem key={String(row.value)} value={String(row.value)}>{row.label}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="kjb-owner">{t('fieldOwner')}</Label>
-                  <Input id="kjb-owner" value={owner} onChange={event => setOwner(event.target.value)} />
-                </div>
-                <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="kjb-due">{t('fieldDue')}</Label>
-                  <Input id="kjb-due" value={dueDate} placeholder="YYYY-MM-DD" onChange={event => setDueDate(event.target.value)} />
-                </div>
-                <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="kjb-labels">{t('fieldLabels')}</Label>
-                  <Input id="kjb-labels" value={labels} placeholder="CRM,联调" onChange={event => setLabels(event.target.value)} />
-                </div>
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="kjb-desc">{t('fieldDescription')}</Label>
-                <Textarea id="kjb-desc" value={description} onChange={event => setDescription(event.target.value)} className="min-h-28" />
-              </div>
-            </>
-          )}
-        </DialogBody>
-        <DialogFooter>
-          <Button variant="outline" onClick={onClose} disabled={busy}>{t('cancel')}</Button>
-          <Button onClick={() => void submit()} disabled={busy}>
-            {busy ? <Loader2 className="animate-spin" /> : null}
-            {busy ? t('saving') : t('save')}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
   )
 }
 

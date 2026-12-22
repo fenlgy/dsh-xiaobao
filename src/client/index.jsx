@@ -19,9 +19,12 @@ import styles from '../../.build/styles.js'
 import {
   PANEL_ID,
   NS,
+  BridgeError,
   api,
+  clearBridgeInvoker,
   mentionFor,
   mentionLabel,
+  setBridgeInvoker,
 } from './core.js'
 
 /** Host brand for the sidebar icon and the mention chip. */
@@ -41,36 +44,6 @@ function pluginGlyph(h, size) {
       focusable: 'false',
     },
     h('path', { d: 'M4 2.25h8v11.5H4zM6 5.25h4M6 7.75h4M6 10.25h2.5' }),
-  )
-}
-
-/** Sidebar entry icon. Receives `{size, active}` from the sidebar shell. */
-function PanelIcon({ size = 18, active = false }) {
-  return createElement(
-    'span',
-    {
-      style: {
-        display: 'inline-flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        color: active ? 'var(--dsw-alias-label-primary)' : 'var(--dsw-alias-label-secondary)',
-      },
-    },
-    pluginGlyph(createElement, size),
-  )
-}
-
-/** Non-interactive chip for a KJB mention in a sent user message. */
-function KjbMentionChip({ node, raw, t }) {
-  const h = createElement
-  const label = node?.data?.label ?? ''
-  const isDoc = String(raw ?? '').includes('kjb:doc/')
-  return h(
-    'span',
-    { className: 'kjb-chip', title: raw },
-    h('span', { className: 'kjb-chip-icon' }, pluginGlyph(createElement, 12)),
-    h('span', { className: 'kjb-chip-label' }, label),
-    isDoc ? h('span', { className: 'kjb-chip-kind' }, (t?.('tabDocuments')) ?? '文档') : null,
   )
 }
 
@@ -189,6 +162,36 @@ window.__ModuleLoader__.load({
     const HostReact = require('react')
     const h = HostReact.createElement
 
+    // Slot components are rendered by the HOST React (19 in DSH 0.3). They must
+    // create host elements; the page island below still owns a separate React 18
+    // root, so it must not leak its elements into the host tree.
+    function PanelIcon({ size = 18, active = false }) {
+      return h(
+        'span',
+        {
+          style: {
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            color: active ? 'var(--dsw-alias-label-primary)' : 'var(--dsw-alias-label-secondary)',
+          },
+        },
+        pluginGlyph(h, size),
+      )
+    }
+
+    function KjbMentionChip({ node, raw, t }) {
+      const label = node?.data?.label ?? ''
+      const isDoc = String(raw ?? '').includes('kjb:doc/')
+      return h(
+        'span',
+        { className: 'kjb-chip', title: raw },
+        h('span', { className: 'kjb-chip-icon' }, pluginGlyph(h, 12)),
+        h('span', { className: 'kjb-chip-label' }, label),
+        isDoc ? h('span', { className: 'kjb-chip-kind' }, (t?.('tabDocuments')) ?? '文档') : null,
+      )
+    }
+
     function KjbIsland({ env }) {
       const ref = HostReact.useRef(null)
       HostReact.useEffect(() => {
@@ -202,11 +205,42 @@ window.__ModuleLoader__.load({
 
     return {
       name: 'dsh-xiaobao',
-      inject: ['slots', 'locale', 'uiWorkspace'],
+      inject: ['slots', 'locale', 'uiWorkspace', 'connection'],
       apply(ctx) {
         ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'kjb: dictionaries')
         ctx.effect(() => installStyles(), 'kjb: styles')
         const t = ctx.locale.bind(NS)
+
+        // Desktop pages (dsh-app://app) cannot fetch the Host's HTTP bridge:
+        // DSH's request-source fence rejects their Origin before any route
+        // runs. Use the authenticated connection RPC channel instead.
+        const rpc = ctx.connection?.rpc
+        if (typeof rpc?.call === 'function') {
+          setBridgeInvoker(async (path, { method = 'GET', query, body } = {}) => {
+            let result
+            try {
+              result = await rpc.call('/kjb-rpc', 'request', { method, path, query, body })
+            } catch (error) {
+              throw new BridgeError(error instanceof Error ? error.message : String(error), 0, 'network')
+            }
+            if (result?.ok !== true) {
+              const failure = result?.error
+              throw new BridgeError(failure?.message ?? 'KJB bridge failed', 0, failure?.code ?? 'bridge')
+            }
+            const response = result.value
+            const payload = response?.payload
+            if (payload?.ok !== true) {
+              const failure = payload?.error
+              throw new BridgeError(
+                failure?.message ?? `插件服务返回 HTTP ${response?.status ?? 0}`,
+                response?.status ?? 0,
+                failure?.code ?? `http_${response?.status ?? 0}`,
+              )
+            }
+            return payload.data
+          })
+          ctx.effect(() => () => clearBridgeInvoker(), 'kjb: RPC bridge transport')
+        }
 
         const env = { t, ctx }
         const BoundPage = slotProps => h(KjbIsland, { ...slotProps, env })

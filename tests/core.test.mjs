@@ -91,13 +91,13 @@ describe('bridge transport', () => {
       return {
         ok: false,
         status: 403,
-        async json() { return { ok: false, error: { code: 'forbidden', message: '该 API Key 没有 prd:read 权限' } } },
+        async json() { return { ok: false, error: { code: 'forbidden', message: '该 API Key 没有文档读权限' } } },
       }
     }
     await assert.rejects(() => core.api('/items/document'), error => {
       assert.equal(error.code, 'forbidden')
       assert.equal(error.status, 403)
-      assert.match(error.message, /prd:read/)
+      assert.match(error.message, /文档读/)
       return true
     })
     assert.equal(attempts, 1, 'an HTTP answer must not be retried on another root')
